@@ -199,6 +199,8 @@ enum Command {
     ReviewDiagnostics { snapshot: PathBuf },
     /// Compare two saved diagnostic snapshots by query and wire slot, entirely offline.
     CompareDiagnostics { left: PathBuf, right: PathBuf },
+    /// Replay saved diagnostic bytes with a revised profile's IODD event catalog.
+    CompareDiagnosticsProfile { snapshot: PathBuf, profile: PathBuf },
     /// Read the device's optional last-valid process input (40:0) or output (41:0).
     ReadProcessReadback {
         profile: PathBuf,
@@ -952,6 +954,16 @@ fn main() -> Result<()> {
             ensure!(
                 comparison.ok(),
                 "a saved diagnostic snapshot needs review; retained results are printed above"
+            );
+        }
+        Command::CompareDiagnosticsProfile { snapshot, profile } => {
+            let snapshot = diagnostics::Snapshot::load(&snapshot)?;
+            let profile = Profile::load(&profile)?;
+            let comparison = diagnostics::compare_diagnostics_profile(&snapshot, &profile)?;
+            print!("{}", toml::to_string_pretty(&comparison)?);
+            ensure!(
+                comparison.ok(),
+                "saved diagnostics or revised identity pins need review; retained results are printed above"
             );
         }
         Command::DecodeDiagnostics {

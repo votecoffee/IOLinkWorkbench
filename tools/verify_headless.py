@@ -1840,6 +1840,7 @@ def verify_diagnostic_snapshots(cli, profile, output, loopback=False):
     malformed.write_text(json.dumps(document), encoding="utf-8")
     review = tomllib.loads(run(cli, "review-diagnostics", malformed, expected=1))
     assert review["detailed_status"]["raw_hex"] == "FF" and review["detailed_status"]["decode_error"]
+    verify_diagnostic_profile(cli, profile, path, malformed, output)
     wrong = output / "wrong-port.json"
     document["reads"][0]["observation"]["port"] = 2
     wrong.write_text(json.dumps(document), encoding="utf-8")
@@ -1920,6 +1921,11 @@ def verify_diagnostic_snapshots(cli, profile, output, loopback=False):
         assert restored["reads"][1]["read_error"] == partial["reads"][1]["read_error"]
         assert restored["reads"][1]["observation"]["master_serial"] == "FIXTURE-MASTER"
         assert "detailed_status" not in restored and Gateway.requests == before_requests
+        revised = output / "revised-events.toml"
+        replay = tomllib.loads(run(cli, "compare-diagnostics-profile", partial_path, revised, expected=1))
+        assert replay["original"]["device_status"]["value"] == 2
+        assert replay["original"]["reads"][1]["read_error"] == restored["reads"][1]["read_error"]
+        assert "revised_detailed_status" not in replay and "changed_slots" not in replay
         partial_comparison = tomllib.loads(run(cli, "compare-diagnostics", path, partial_path, expected=1))
         assert partial_comparison["device_status_reply"]["same_wire_bytes"]
         assert partial_comparison["device_status_values"] == {"left": 2, "right": 2}
@@ -1955,6 +1961,55 @@ def verify_diagnostic_snapshots(cli, profile, output, loopback=False):
         assert conflict["detailed_status_reply"]["same_wire_bytes"]
         assert "changed_slots" not in conflict and "pending_events" not in conflict
         assert Gateway.requests == before_requests
+
+
+def verify_diagnostic_profile(cli, profile, snapshot, malformed, output):
+    before_requests = Gateway.requests
+    original = snapshot.read_bytes()
+    profile_bytes = profile.read_bytes()
+    equal = tomllib.loads(run(cli, "compare-diagnostics-profile", snapshot, profile))
+    assert equal["changed_slots"] == []
+    assert equal["original"]["detailed_status"] == equal["revised_detailed_status"]
+
+    revised = output / "revised-events.toml"
+    profile_text = profile_bytes.decode("utf-8")
+    assert profile_text.count("Synthetic range warning") == 1
+    revised_text = profile_text.replace("Synthetic range warning", "Updated event warning")
+    assert 'event_type = "Warning"' in revised_text
+    revised.write_bytes(revised_text.replace('event_type = "Warning"', 'event_type = "Error"').encode("utf-8"))
+    revised_bytes = revised.read_bytes()
+
+    scoped = output / "mixed-event-sources.json"
+    evidence = json.loads(original)
+    evidence["reads"][1]["raw_hex"] = "E48DFE000000EC8DFEE48DFE"
+    scoped.write_text(json.dumps(evidence), encoding="utf-8")
+    scoped_bytes = scoped.read_bytes()
+    preview = tomllib.loads(run(cli, "compare-diagnostics-profile", scoped, revised))
+    assert preview["original"]["reads"][1]["host_read_utc"] == evidence["reads"][1]["host_read_utc"]
+    assert preview["revised_detailed_status"]["raw_hex"] == "E48DFE000000EC8DFEE48DFE"
+    assert preview["revised_detailed_status"]["empty_slots"] == 1
+    assert [slot["slot"] for slot in preview["changed_slots"]] == [1, 4]
+    for slot in preview["changed_slots"]:
+        assert slot["raw_hex"] == "E48DFE"
+        assert slot["original_definition"]["name"] == "Synthetic range warning"
+        assert slot["revised_definition"]["name"] == "Updated event warning"
+        assert slot["revised_definition"]["event_type"] == "Error"
+        assert any("differs" in message for message in slot["revised_review"])
+    assert "definition" not in preview["revised_detailed_status"]["events"][1]
+    assert not any(check["conflict"] for check in preview["identity_checks"])
+
+    mismatch = output / "mismatched-event-profile.toml"
+    run(cli, "set-identity", revised, mismatch, "--clear-all", "--serial", "not-the-recorded-device")
+    conflict = tomllib.loads(run(cli, "compare-diagnostics-profile", snapshot, mismatch, expected=1))
+    assert all(check["conflict"] for check in conflict["identity_checks"])
+    assert conflict["changed_slots"][0]["revised_definition"]["name"] == "Updated event warning"
+    failed = tomllib.loads(run(cli, "compare-diagnostics-profile", malformed, revised, expected=1))
+    assert failed["revised_detailed_status"]["raw_hex"] == "FF"
+    assert failed["revised_detailed_status"]["decode_error"] and "changed_slots" not in failed
+    assert Gateway.requests == before_requests
+    assert snapshot.read_bytes() == original and scoped.read_bytes() == scoped_bytes
+    assert profile.read_bytes() == profile_bytes and revised.read_bytes() == revised_bytes
+    print("PASS: offline revised IODD diagnostic snapshot comparison")
 
 
 def verify_parameter_snapshots(cli, profile, output, loopback=False):

@@ -92,6 +92,8 @@ The multi-port GUI controller shares the CLI's capture engine and port status pa
 
 Diagnostic comparison tests verify pending-event counts for moved and repeated qualifier/code pairs, exclusion of other entries, and unavailable comparisons for incompatible contexts. The headless suite runs these comparisons on saved simulator and loopback replies, with original snapshot bytes checked after review.
 
+The revised diagnostic profile preview uses the same verified snapshot and its checked 37:0 bytes. Headless checks cover catalog edits, repeated event codes, master/port qualifiers, identity conflicts, malformed bytes, partial reads, and source preservation. The offscreen GUI check covers the changed-slot summary and revised interpretation disclosure.
+
 The access locks comparison uses the existing 12:0 snapshot and decoder. Headless checks cover equal replies, multiple named flag changes, reserved bits, unsupported set flags, malformed widths, changed IODD declarations, missing and changed identity, different endpoints, and a failed read. Tests keep file contents and gateway request counts fixed during comparison. The offscreen panel test covers the XOR mask, named flag changes, and expandable source reviews.
 
 The saved ErrorCount comparison uses the same 32:0 snapshot and the common recorded-context check. Tests cover equal counts, full-width signed differences in both file orders, replies that need review, changed or missing recorded identities, different endpoints, and failed reads. The GUI keeps interval uncertainty visible beside the subtraction. The simulator and loopback comparisons verify original file preservation and no gateway requests.

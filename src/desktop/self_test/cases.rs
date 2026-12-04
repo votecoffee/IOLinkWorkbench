@@ -263,6 +263,7 @@ pub(super) fn render(
                 "offline-master-comparison",
                 "offline-diagnostic-snapshot",
                 "offline-diagnostic-comparison",
+                "offline-diagnostic-profile-preview",
                 "profiles-dialog",
                 "profiles-files",
                 "drop-preview",
@@ -743,6 +744,11 @@ pub(super) fn render(
                         app.saved_diagnostics
                             .stage_render_fixture(label == "offline-diagnostic-comparison");
                     }
+                    "offline-diagnostic-profile-preview" => {
+                        app.tab = Tab::Offline;
+                        app.workspace.offline = OfflinePage::DiagnosticSnapshots;
+                        app.saved_diagnostics.stage_profile_comparison_fixture();
+                    }
                     "profiles-dialog" => app.workspace.profile_dialog = true,
                     "profiles-files" => {
                         app.workspace.profile_dialog = true;
@@ -958,6 +964,7 @@ pub(super) fn render(
                 "offline-master-comparison" => Some("Right recorded master supply"),
                 "offline-diagnostic-snapshot" => Some("37:0 · synthetic fixture reply unavailable"),
                 "offline-diagnostic-comparison" => Some("Wire slot positions"),
+                "offline-diagnostic-profile-preview" => Some("Revised event interpretation"),
                 "al1351-connection" => Some("ifm AL1351 · http://127.0.0.1:1"),
                 "al1352-connection" => Some("ifm AL1352 · http://127.0.0.1:1"),
                 "al1353-connection" => Some("ifm AL1353 · http://127.0.0.1:1"),
@@ -1013,6 +1020,14 @@ pub(super) fn render(
                     ensure!(
                         texts.iter().any(|text| text.contains("E48DFE · 1 → 0")),
                         "recorded pending-event count change is missing"
+                    );
+                }
+                if label == "offline-diagnostic-profile-preview" {
+                    ensure!(
+                        texts.iter().any(|text| text.contains(
+                            "Synthetic range warning (Warning) → Revised range warning (Warning)"
+                        )),
+                        "revised event interpretation is missing"
                     );
                 }
             }
@@ -1704,7 +1719,7 @@ mod tests {
     #[test]
     fn all_built_in_views_render_without_input_or_profile_changes() -> Result<()> {
         let cases = render(&Context::default(), |_, _, _| Ok(()))?;
-        assert_eq!(cases.len(), 141);
+        assert_eq!(cases.len(), 142);
         assert!(
             cases
                 .iter()

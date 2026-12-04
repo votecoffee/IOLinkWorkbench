@@ -183,12 +183,16 @@ impl Snapshot {
     }
 
     pub fn review(&self) -> Result<Review> {
+        Ok(self.review_with_detailed_bytes()?.0)
+    }
+
+    pub(super) fn review_with_detailed_bytes(&self) -> Result<(Review, Option<Vec<u8>>)> {
         let [device, detailed] = self.checked_reads()?;
         let context = self.reads[0]
             .observation
             .as_ref()
             .zip(self.reads[1].observation.as_ref());
-        Ok(Review {
+        let review = Review {
             observation_kind: SNAPSHOT_KIND,
             workbench_version: self.workbench_version.clone(),
             decoder_version: env!("CARGO_PKG_VERSION"),
@@ -213,7 +217,8 @@ impl Snapshot {
                 .as_deref()
                 .map(|bytes| decode_detailed(&self.profile, bytes)),
             reads: self.reads.clone(),
-        })
+        };
+        Ok((review, detailed))
     }
 
     pub fn load(path: &Path) -> Result<Self> {

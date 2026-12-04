@@ -1,6 +1,7 @@
 use super::WARNING;
 use eframe::egui::{self, Ui};
 use iolink_workbench::{decode, diagnostics, profile::Profile};
+use std::path::PathBuf;
 
 #[derive(Default)]
 pub struct Offline {
@@ -101,12 +102,19 @@ struct SavedResult {
     ok: bool,
     text: String,
     slot_details: Option<String>,
-    comparison_reviews: Option<[String; 2]>,
+    comparison_reviews: Option<[(&'static str, String); 2]>,
+}
+
+enum SavedAction {
+    Open,
+    CompareSnapshots(PathBuf),
+    CompareProfile(PathBuf),
 }
 
 pub(super) struct Saved {
     path: String,
     compare_path: String,
+    revised_profile_path: String,
     worker: Option<super::Worker<SavedResult>>,
     result: Option<anyhow::Result<SavedResult>>,
 }
@@ -116,6 +124,7 @@ impl Default for Saved {
         Self {
             path: ".local/diagnostics.json".into(),
             compare_path: String::new(),
+            revised_profile_path: String::new(),
             worker: None,
             result: None,
         }
@@ -134,8 +143,8 @@ impl Saved {
                 text: "Recorded pending-event counts · left → right\nE48DFE · 1 → 0 · Warning · Synthetic range warning".into(),
                 slot_details: Some("Slot 1 · E48DFE → 000000".into()),
                 comparison_reviews: Some([
-                    "Synthetic left read".into(),
-                    "Synthetic right read".into(),
+                    ("Left snapshot", "Synthetic left read".into()),
+                    ("Right snapshot", "Synthetic right read".into()),
                 ]),
             }
         } else {
@@ -145,6 +154,20 @@ impl Saved {
                 slot_details: None,
                 comparison_reviews: None,
             }
+        }));
+    }
+
+    pub(super) fn stage_profile_comparison_fixture(&mut self) {
+        self.path = ".local/synthetic-diagnostics.json".into();
+        self.revised_profile_path = ".local/revised-profile.toml".into();
+        self.result = Some(Ok(SavedResult {
+            ok: true,
+            text: "Slots with changed IODD interpretation · 1\nSlot 1 · 0x8DFE · Synthetic range warning (Warning) → Revised range warning (Warning)".into(),
+            slot_details: None,
+            comparison_reviews: Some([
+                ("Saved snapshot", "Synthetic saved diagnostic review".into()),
+                ("Revised event interpretation", "Revised 37:0 diagnostic interpretation".into()),
+            ]),
         }));
     }
 
@@ -181,15 +204,38 @@ impl Saved {
         {
             self.result = None;
         }
-        if ui
-            .add_enabled(
-                !busy && !self.path.trim().is_empty(),
-                egui::Button::new("Open diagnostic snapshot"),
-            )
-            .clicked()
-        {
-            self.open(false);
-        }
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    !busy && !self.path.trim().is_empty(),
+                    egui::Button::new("Open diagnostic snapshot"),
+                )
+                .clicked()
+            {
+                self.open(SavedAction::Open);
+            }
+            ui.add_enabled_ui(!busy && !self.path.trim().is_empty(), |ui| {
+                ui.menu_button("Preview revised IODD profile", |ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.revised_profile_path)
+                            .hint_text("Revised profile TOML path")
+                            .desired_width(310.0),
+                    );
+                    if ui
+                        .add_enabled(
+                            !self.revised_profile_path.trim().is_empty(),
+                            egui::Button::new("Compare event interpretations"),
+                        )
+                        .clicked()
+                    {
+                        self.open(SavedAction::CompareProfile(PathBuf::from(
+                            self.revised_profile_path.trim(),
+                        )));
+                        ui.close_menu();
+                    }
+                });
+            });
+        });
         ui.collapsing("Compare two snapshots", |ui| {
             ui.small("Compare raw replies. Matching recorded context enables Device Status, pending-event counts and slot details.");
             if ui
@@ -208,7 +254,7 @@ impl Saved {
                 )
                 .clicked()
             {
-                self.open(true);
+                self.open(SavedAction::CompareSnapshots(PathBuf::from(self.compare_path.trim())));
             }
         });
         if self.busy() {
@@ -224,9 +270,10 @@ impl Saved {
                     if let Some(slots) = &result.slot_details {
                         ui.collapsing("Wire slot positions", |ui| ui.monospace(slots));
                     }
-                    if let Some([left, right]) = &result.comparison_reviews {
-                        ui.collapsing("Left snapshot", |ui| ui.monospace(left));
-                        ui.collapsing("Right snapshot", |ui| ui.monospace(right));
+                    if let Some(reviews) = &result.comparison_reviews {
+                        for (label, review) in reviews {
+                            ui.collapsing(*label, |ui| ui.monospace(review));
+                        }
                     }
                 }
                 Err(error) => {
@@ -236,31 +283,55 @@ impl Saved {
         }
     }
 
-    fn open(&mut self, compare: bool) {
+    fn open(&mut self, action: SavedAction) {
         if self.busy() {
             return;
         }
-        let left = std::path::PathBuf::from(self.path.trim());
-        let right = compare.then(|| std::path::PathBuf::from(self.compare_path.trim()));
+        let left = PathBuf::from(self.path.trim());
         match super::background("offline-diagnostic-snapshot", move || {
             let snapshot = diagnostics::Snapshot::load(&left)?;
-            if let Some(right) = right {
-                let comparison =
-                    diagnostics::compare(&snapshot, &diagnostics::Snapshot::load(&right)?)?;
-                return Ok(SavedResult {
-                    ok: comparison.ok(),
-                    text: comparison.summary_text(),
-                    slot_details: comparison.slot_changes_text(),
-                    comparison_reviews: Some([comparison.left.text(), comparison.right.text()]),
-                });
+            match action {
+                SavedAction::Open => {
+                    let review = snapshot.review()?;
+                    Ok(SavedResult {
+                        ok: review.ok(),
+                        text: review.text(),
+                        slot_details: None,
+                        comparison_reviews: None,
+                    })
+                }
+                SavedAction::CompareSnapshots(right) => {
+                    let comparison =
+                        diagnostics::compare(&snapshot, &diagnostics::Snapshot::load(&right)?)?;
+                    Ok(SavedResult {
+                        ok: comparison.ok(),
+                        text: comparison.summary_text(),
+                        slot_details: comparison.slot_changes_text(),
+                        comparison_reviews: Some([
+                            ("Left snapshot", comparison.left.text()),
+                            ("Right snapshot", comparison.right.text()),
+                        ]),
+                    })
+                }
+                SavedAction::CompareProfile(path) => {
+                    let candidate = Profile::load(&path)?;
+                    let comparison =
+                        diagnostics::compare_diagnostics_profile(&snapshot, &candidate)?;
+                    let revised = comparison.revised_detailed_status.as_ref().map_or_else(
+                        || "Saved 37:0 reply unavailable".into(),
+                        diagnostics::DetailedStatus::text,
+                    );
+                    Ok(SavedResult {
+                        ok: comparison.ok(),
+                        text: comparison.summary_text(),
+                        slot_details: None,
+                        comparison_reviews: Some([
+                            ("Saved snapshot", comparison.original.text()),
+                            ("Revised event interpretation", revised),
+                        ]),
+                    })
+                }
             }
-            let review = snapshot.review()?;
-            Ok(SavedResult {
-                ok: review.ok(),
-                text: review.text(),
-                slot_details: None,
-                comparison_reviews: None,
-            })
         }) {
             Ok(worker) => {
                 self.worker = Some(worker);

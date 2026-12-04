@@ -25,6 +25,7 @@ mod process_readback_comparison;
 mod process_readback_profile;
 mod profile_characteristic;
 mod snapshot;
+mod snapshot_profile;
 pub use crate::snapshot_file::check_destination;
 pub use access_locks::{
     AccessLockChange, AccessLockFlag, AccessLocksComparison, AccessLocksReview,
@@ -74,6 +75,7 @@ pub use profile_characteristic::{
     decode_profile_characteristic,
 };
 pub use snapshot::{Review, SavedRead, Snapshot, read_snapshot};
+pub use snapshot_profile::{DiagnosticProfileComparison, compare_diagnostics_profile};
 
 const SNAPSHOT_KIND: &str = "explicit acyclic snapshots; source event history/loss unknown";
 

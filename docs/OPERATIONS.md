@@ -416,6 +416,18 @@ The **pending_events** result compares occurrences of each exact qualifier/code 
 
 Expand **Wire slot positions** in the GUI or inspect **changed_slots** in CLI output to compare positions in the two payloads. An omitted slot value denotes an absent position and **000000** denotes a present, empty slot. An empty list denotes matching slots. If **pending_events** and **changed_slots** are absent, **detailed_status_reply** gives the reason. Exit 1 flags an incomplete, malformed or internally inconsistent snapshot. Two valid files with differing recorded targets can still report raw equality and exit 0.
 
+### Preview a revised IODD event catalog
+
+In **Offline → Diagnostic snapshots**, choose the saved diagnostic JSON. Open **Preview revised IODD profile**, enter the revised TOML path, and select **Compare event interpretations**.
+
+```powershell
+.\iolink-cli.exe compare-diagnostics-profile .\.local\diagnostics.json .\.local\revised.toml
+```
+
+The preview decodes the same saved **37:0** bytes with both embedded event catalogs. A changed slot shows changes to its saved definition or review notes. The CLI includes both definitions and the exact slot bytes. Expand **Saved snapshot** and **Revised event interpretation** in the GUI for the full decodes. Empty slots and master/port events retain their original interpretation. The saved **36:0** status and read context appear in the original review.
+
+The report checks the revised profile's configured identity pins against each available recorded observation. A known mismatch or an incomplete, malformed, or inconsistent snapshot returns exit 1 with the available evidence. Missing observations and unpinned identities remain explicitly unavailable or unpinned. The preview uses only the two files and cannot establish current device state or event history.
+
 ### Decode an ISDU ErrorType
 
 Use the two ErrorType bytes from a recorded negative ISDU reply. Paste them into **Offline → Event codes → ISDU ErrorType** or run the CLI lookup. The bytes are the ErrorCode followed by the AdditionalCode. The built-in table covers standard device application codes, and unsupported values retain the exact raw bytes. Gateway HTTP and IoT Core status codes have their own formats. [IO-Link Interface and System Specification, Annex C.2](https://io-link.com/fileadmin/user_upload/Downloads/Package_2024/IOL-Interface-Spec_10002_V114_Jun24.pdf)
