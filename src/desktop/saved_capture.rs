@@ -22,6 +22,7 @@ pub(super) enum Page {
     #[default]
     Verify,
     Signal,
+    Sample,
     Exports,
     Compare,
 }
@@ -30,6 +31,11 @@ pub(super) enum Page {
 struct Task<T> {
     worker: Option<Worker<T>>,
     result: Option<anyhow::Result<T>>,
+}
+
+struct SampleOutcome {
+    report: archive::SampleReview,
+    preview: Option<(String, [String; 2])>,
 }
 
 impl<T> Default for Task<T> {
@@ -88,12 +94,15 @@ pub struct Verifier {
     buckets: u16,
     verify: Task<archive::InterfaceReview>,
     signal: Task<archive::Review>,
+    sample: Task<SampleOutcome>,
+    sample_index: String,
+    sample_profile: String,
     exports: Task<ExportOutcome>,
 }
 
 impl Verifier {
     pub(super) fn can_select_directory(&self) -> bool {
-        !self.verify.busy() && !self.signal.busy() && !self.exports.busy()
+        !self.verify.busy() && !self.signal.busy() && !self.sample.busy() && !self.exports.busy()
     }
 
     pub(super) fn can_stage_comparison_drop(&self) -> bool {
@@ -123,6 +132,8 @@ impl Verifier {
         self.bundle_check_original = false;
         self.verify.result = None;
         self.signal.result = None;
+        self.sample.result = None;
+        self.sample_index.clear();
         self.exports.result = None;
     }
 
@@ -176,12 +187,14 @@ impl Verifier {
     pub fn pending_jobs(&self) -> usize {
         usize::from(self.verify.busy())
             + usize::from(self.signal.busy())
+            + usize::from(self.sample.busy())
             + usize::from(self.exports.busy())
             + usize::from(self.comparer.busy())
     }
 
     pub fn update(&mut self, ctx: &Context) {
         self.comparer.update(ctx);
+        self.sample.update();
         if self.verify.update() {
             let fields = self
                 .verify
@@ -242,6 +255,8 @@ impl Verifier {
             ui.label("Checking capture…");
         } else if self.signal.busy() {
             ui.label("Verifying and reviewing capture…");
+        } else if self.sample.busy() {
+            ui.label("Verifying capture and locating sample…");
         } else if self.exports.busy() {
             ui.label("Checking saved files for export…");
         }
@@ -261,9 +276,70 @@ impl Verifier {
         match self.page {
             Page::Verify => self.show_verify(ui, editable),
             Page::Signal => self.show_signal(ui, editable),
+            Page::Sample => self.show_sample(ui, editable),
             Page::Exports => self.show_exports(ui, mapping, editable, mapping_available),
             Page::Compare => unreachable!(),
         }
+    }
+
+    fn show_sample(&mut self, ui: &mut Ui, editable: bool) {
+        ui.add_enabled_ui(editable, |ui| {
+            let index_changed = ui
+                .add(egui::TextEdit::singleline(&mut self.sample_index).hint_text("Sample index"))
+                .changed();
+            let profile_changed = ui
+                .add(
+                    egui::TextEdit::singleline(&mut self.sample_profile)
+                        .hint_text("Revised profile TOML path (optional)"),
+                )
+                .changed();
+            if index_changed || profile_changed {
+                self.sample.result = None;
+            }
+        });
+        let index = self
+            .sample_index
+            .trim()
+            .parse::<u64>()
+            .ok()
+            .filter(|&index| index > 0);
+        if ui
+            .add_enabled(
+                editable && !self.directory.trim().is_empty() && index.is_some(),
+                egui::Button::new("Verify and inspect sample"),
+            )
+            .clicked()
+            && let Some(index) = index
+        {
+            self.start_sample(index);
+        }
+        self.sample.show_error(ui);
+        if let Some(result) = self.sample.value() {
+            ui.monospace(result.report.text());
+            if let Some((summary, [saved, revised])) = &result.preview {
+                ui.separator();
+                ui.monospace(summary);
+                ui.collapsing("Saved mapping details", |ui| ui.monospace(saved));
+                ui.collapsing("Revised mapping details", |ui| ui.monospace(revised));
+            }
+        }
+    }
+
+    fn start_sample(&mut self, index: u64) {
+        let directory = PathBuf::from(self.directory.trim());
+        let candidate = self.sample_profile.trim();
+        let candidate = (!candidate.is_empty()).then(|| PathBuf::from(candidate));
+        self.sample.start("inspect-capture-sample", move || {
+            let report = archive::inspect_sample(&directory, index)?;
+            let preview = if let Some(path) = candidate {
+                let profile = Profile::load(&path)?;
+                let mapping = report.preview_mapping(&profile)?.comparison;
+                Some((mapping.summary_text(), mapping.source_texts()?))
+            } else {
+                None
+            };
+            Ok(SampleOutcome { report, preview })
+        });
     }
 
     fn show_verify(&mut self, ui: &mut Ui, editable: bool) {

@@ -334,6 +334,7 @@ impl App {
                         &[
                             (Page::Verify, "Verify"),
                             (Page::Signal, "Signal"),
+                            (Page::Sample, "Sample"),
                             (Page::Exports, "Exports"),
                             (Page::Compare, "Compare captures"),
                         ],

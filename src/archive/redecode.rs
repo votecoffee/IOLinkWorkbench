@@ -274,7 +274,14 @@ impl super::Observer for Exporter {
     ) -> Result<()> {
         Exporter::source(self, profile, profile_bytes, manifest_bytes)
     }
-    fn row(&mut self, original: &csv::StringRecord, payload: &[u8], typed: bool) -> Result<()> {
+    fn row(
+        &mut self,
+        _: u64,
+        _: &super::Row<'_>,
+        original: &csv::StringRecord,
+        payload: &[u8],
+        typed: bool,
+    ) -> Result<()> {
         Exporter::row(self, original, payload, typed)
     }
     fn source_part(&mut self, file: FileDigest) -> Result<()> {

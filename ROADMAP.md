@@ -2,6 +2,8 @@
 
 ## Windows preview
 
+- Inspect one saved CSV row by sample index after verifying the capture. Preserve recorded quality and offer a revised mapping preview on the same bytes.
+
 - Compare a saved process readback with a revised profile. Reuse the captured input or output bytes and show mapping and value changes beside the original read context.
 
 - Compare a parameter snapshot directly with a revised profile. The snapshot supplies the original catalog and recorded reply for the offline comparison.

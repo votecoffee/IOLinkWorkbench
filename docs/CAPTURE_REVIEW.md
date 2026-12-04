@@ -164,3 +164,14 @@ The report's `stale_threshold_us` must match the captured source profile's `conn
 Re-decoded bundles preserve acquisition quality. A revised mapping's connection settings or stale preference do not reclassify original rows; checks use the copied source profile/report. Even correctly rehashed metadata and receipts cannot make contradictory quality counts consistent with the CSV. These remain saved-record consistency checks, not source authentication, physical validity tests or a 1 ms acceptance verdict.
 
 `tools/verify_quality.py CLI FAULT_CAPTURE FILTERED DROPPED SNAPSHOTS` validates private copies, rejects five corruptions through six command paths and preserves originals and failed outputs. The first fixture needs typed fields, at least one invalid CSV row and a valid explicitly aged not-stale row. CSV edits use a strict parser, string cells, UTF-8, explicit LF record endings and quoting that preserves embedded newlines; header/column order and unaffected metadata cells are retained. Rust checks add threshold boundaries, unsigned extremes, independent overlapping categories, unknown/legacy fields, subset versus exact coverage and rehashed local-export corruption. Parser/shape validation remains distinct from these application-level checks.
+
+## Inspect one sample
+
+In **Offline → Saved captures → Sample**, enter the saved sample index. The app verifies every CSV part before presenting the row. It shows the part number, capture start, elapsed host time, reconnect generation, validity, raw bytes, and the saved CSV values. Source counters, timing, age, and diagnostics appear when recorded. An index missing from the CSV parts is reported as absent.
+
+~~~powershell
+.\iolink-cli.exe inspect-capture-sample .\.local\capture 42
+.\iolink-cli.exe inspect-capture-sample .\.local\capture 42 --profile revised.toml
+~~~
+
+The optional profile previews the revised mapping on the same bytes. The preview follows the capture’s typed-value policy. Invalid, unknown-validity, and stale rows keep the raw reply and recorded metadata. Both commands read the saved files offline.

@@ -4585,6 +4585,35 @@ def verify_catalog_snapshot_replay(cli, record, rescaled, output):
     assert Gateway.requests == requests and path.read_bytes() == original
 
 
+def verify_capture_sample(cli, source, output):
+    output.mkdir()
+    snapshot = {path.name: path.read_bytes() for path in source.iterdir() if path.is_file()}
+    requests = Gateway.requests
+    with (source / "capture-0001.csv").open(encoding="utf-8", newline="") as file:
+        rows = csv.DictReader(file)
+        expected = next(row for row in rows if row["validity"] == "valid" and row["stale"] != "true")
+    index = int(expected["sample_index"])
+    args = ("inspect-capture-sample", source, index)
+    sample = tomllib.loads(run(cli, *args))["sample"]
+    assert sample["sample_index"] == index and sample["csv_part"] == 1
+    assert sample["raw_hex"] == expected["raw_hex"] and sample["row_kind"] == expected["row_kind"]
+    assert sample["validity"] == "valid" and sample["quality_allows_decoding"]
+    assert sample["host_elapsed_us"] == int(expected["host_elapsed_us"])
+    assert sample["logged_values"][0]["csv_value"] == next(value for key, value in expected.items()
+                                                          if key.startswith("value.level"))
+    candidate = output / "revised.toml"
+    run(cli, "set-field", source / "profile.toml", candidate, "level", "--scale", "0.2")
+    preview = tomllib.loads(run(cli, *args, "--profile", candidate))
+    assert preview["recorded"]["sample"] == sample
+    assert preview["comparison"]["payload"]["raw_hex"] == sample["raw_hex"]
+    assert "level" in preview["comparison"]["payload"]["differences"]["changed_fields"]
+    assert not run(cli, "inspect-capture-sample", source, 0, expected=1)
+    assert not run(cli, "inspect-capture-sample", source, 9999999, expected=1)
+    assert snapshot == {path.name: path.read_bytes() for path in source.iterdir() if path.is_file()}
+    assert Gateway.requests == requests
+    print("PASS: verified sample inspection and mapping preview")
+
+
 def verify_stamps(cli, output):
     output.mkdir()
     main = ROOT / "samples/sensor-checksum.xml"
@@ -5007,6 +5036,7 @@ kind = "bool"
     changed.write_text(profile.replace('"every_update"', '"on_change"').replace(
         '[logging]', '[logging]\nrotate_rows = 11'), encoding="utf-8")
     change, rows = capture(cli, changed, scratch / "sim-change", "--seconds", 1)
+    verify_capture_sample(cli, scratch / "sim-change", scratch / "sample-inspection")
     assert change["counts"]["unchanged"] > 0 and change["csv_parts"] > 1
     assert all(a["raw_hex"] != b["raw_hex"] for a, b in zip(rows, rows[1:]))
     joined = scratch / "changed-joined.csv"

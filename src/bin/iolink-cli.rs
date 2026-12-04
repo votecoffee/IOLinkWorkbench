@@ -367,6 +367,14 @@ enum Command {
         #[arg(long, default_value_t = 128, value_parser = clap::value_parser!(u16).range(1..=4096))]
         buckets: u16,
     },
+    /// Verify a capture and inspect one saved row by its exact sample index.
+    InspectCaptureSample {
+        directory: PathBuf,
+        sample_index: u64,
+        /// Preview the same saved input bytes with this revised TOML profile.
+        #[arg(long)]
+        profile: Option<PathBuf>,
+    },
     /// Verify a saved capture and export raw payloads decoded with another profile.
     RedecodeCapture {
         directory: PathBuf,
@@ -1184,6 +1192,24 @@ fn main() -> Result<()> {
                 !decoded.needs_review(),
                 "parameter payload needs decoding review; raw bytes retained above"
             );
+        }
+        Command::InspectCaptureSample {
+            directory,
+            sample_index,
+            profile,
+        } => {
+            let sample = archive::inspect_sample(&directory, sample_index)?;
+            if let Some(path) = profile {
+                let profile = Profile::load(&path)?;
+                let preview = sample.preview_mapping(&profile)?;
+                print!("{}", toml::to_string_pretty(&preview)?);
+                ensure!(
+                    preview.comparison.ok(),
+                    "Revised mapping needs review. Available results are printed above."
+                );
+            } else {
+                print!("{}", toml::to_string_pretty(&sample)?);
+            }
         }
         Command::VerifyCapture {
             directory,

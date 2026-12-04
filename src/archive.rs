@@ -19,6 +19,8 @@ mod verify_export;
 pub use verify_export::{ExportVerification, verify_export};
 mod review;
 pub use review::{Bucket, NumericSummary, RecordedTiming, Review, SignalReview};
+mod sample;
+pub use sample::{CaptureSample, SampleMappingReview, SampleReview, inspect_sample};
 mod interfaces;
 pub use interfaces::{InterfaceContext, InterfaceFinding, InterfaceReview, RecordedInterfaces};
 mod compare;
@@ -138,8 +140,7 @@ struct Row<'a> {
     source_time_us: Option<u64>,
     source_age_us: Option<u64>,
     // Validate the diagnostic column's representation even when its code is vendor-specific.
-    #[serde(rename = "diagnostic_code")]
-    _diagnostic_code: Option<u16>,
+    diagnostic_code: Option<u16>,
     raw_hex: &'a str,
 }
 
@@ -563,7 +564,14 @@ trait Observer {
         profile_bytes: &[u8],
         manifest_bytes: &[u8],
     ) -> Result<()>;
-    fn row(&mut self, original: &csv::StringRecord, payload: &[u8], typed: bool) -> Result<()>;
+    fn row(
+        &mut self,
+        part: u64,
+        row: &Row<'_>,
+        original: &csv::StringRecord,
+        payload: &[u8],
+        typed: bool,
+    ) -> Result<()>;
     fn source_part(&mut self, file: FileDigest) -> Result<()>;
 }
 
@@ -656,7 +664,7 @@ fn inspect(
                 let (payload, typed) = check_values(&profile, &fields, &row, &record)?;
                 row_accounting.observe(&row, previous.as_ref());
                 if let Some(export) = &mut export {
-                    export.row(&record, &payload, typed)?;
+                    export.row(part, &row, &record, &payload, typed)?;
                 }
                 if let Some(collector) = &mut collector {
                     collector.add(&row, &record);

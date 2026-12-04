@@ -307,7 +307,14 @@ impl Observer for Comparison<'_> {
         check_digest(&digest("capture.toml", manifest_bytes), self.source_files)
     }
 
-    fn row(&mut self, original: &csv::StringRecord, payload: &[u8], typed: bool) -> Result<()> {
+    fn row(
+        &mut self,
+        _: u64,
+        _: &super::Row<'_>,
+        original: &csv::StringRecord,
+        payload: &[u8],
+        typed: bool,
+    ) -> Result<()> {
         self.rows += 1;
         let record = self
             .reader
