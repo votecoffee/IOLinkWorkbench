@@ -429,7 +429,7 @@ fn master_port_configuration_opens_without_another_read() -> Result<()> {
         Query::MasterInspection,
         Ok(Output {
             text: "Port 1 · connected Vendor ID 65535".into(),
-            port_configuration: Some(details.into()),
+            details: Some(("Port configuration", details.into())),
             comparison_sources: None,
         }),
     );

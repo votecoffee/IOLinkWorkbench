@@ -259,6 +259,7 @@ pub(super) fn render(
                 "offline-snapshot",
                 "offline-raw-isdu-snapshot",
                 "offline-raw-isdu-profile",
+                "offline-raw-isdu-comparison",
                 "offline-events",
                 "offline-error-count",
                 "offline-master-snapshot",
@@ -436,7 +437,7 @@ pub(super) fn render(
                             Query::MasterInspection,
                             Ok(Output {
                                 text: MASTER_INSPECTION_FIXTURE.into(),
-                                port_configuration: Some("Port 8 · Cycle preset automatic · Validation / Data Storage (raw) 0\nConfigured Vendor ID 0 · Configured Device ID 0".into()),
+                                details: Some(("Port configuration", "Port 8 · Cycle preset automatic · Validation / Data Storage (raw) 0\nConfigured Vendor ID 0 · Configured Device ID 0".into())),
                                 comparison_sources: None,
                             }),
                         );
@@ -651,7 +652,7 @@ pub(super) fn render(
                             Ok(Output {
                                 text: report.summary_text(),
                                 comparison_sources: Some([report.left.text(), report.right.text()]),
-                                port_configuration: None,
+                                details: None,
                             }),
                         );
                         app.tab = Tab::Offline;
@@ -708,7 +709,7 @@ pub(super) fn render(
                             Ok(Output {
                                 text: "Saved ISDU reply · 66:1 · Synthetic bench\nRaw reply · FFEC"
                                     .into(),
-                                port_configuration: None,
+                                details: None,
                                 comparison_sources: None,
                             }),
                         );
@@ -730,10 +731,25 @@ pub(super) fn render(
                             Query::ReviewRawIsduProfile(".local/synthetic-raw-isdu.json".into(), ".local/decoded-profile.toml".into()),
                             Ok(Output {
                                 text: "Decode with Synthetic bench\nSelected profile identity · matched all configured identity fields".into(),
-                                port_configuration: None,
+                                details: None,
                                 comparison_sources: Some([
                                     "Saved ISDU reply · 66:1 · raw FFEC".into(),
                                     "Synthetic decoded value · -20".into(),
+                                ]),
+                            }),
+                        );
+                    }
+                    "offline-raw-isdu-comparison" => {
+                        app.tab = Tab::Offline;
+                        app.workspace.offline = OfflinePage::Snapshot;
+                        app.acyclic.store_result(
+                            Query::CompareRawIsduSnapshots(".local/synthetic-left.json".into(), ".local/synthetic-right.json".into()),
+                            Ok(Output {
+                                text: "Saved raw ISDU comparison · left → right\nAddress · 66:1 → 66:1\nChanged byte positions · 1".into(),
+                                details: Some(("Wire byte differences", "Byte 1 · 0xEC → 0xED · XOR 0x01".into())),
+                                comparison_sources: Some([
+                                    "Synthetic left read · raw FFEC".into(),
+                                    "Synthetic right read · raw FFED".into(),
                                 ]),
                             }),
                         );
@@ -746,7 +762,10 @@ pub(super) fn render(
                             Ok(Output {
                                 text: "Saved profile Synthetic bench · Endpoint http://127.0.0.1:1"
                                     .into(),
-                                port_configuration: Some("Port 1 · Cycle preset automatic".into()),
+                                details: Some((
+                                    "Port configuration",
+                                    "Port 1 · Cycle preset automatic".into(),
+                                )),
                                 comparison_sources: None,
                             }),
                         );
@@ -761,7 +780,7 @@ pub(super) fn render(
                             ),
                             Ok(Output {
                                 text: "Saved master comparison · left → right\nPort 1 · Configured Vendor ID 310 → 311".into(),
-                                port_configuration: None,
+                                details: None,
                                 comparison_sources: Some([
                                     "Left recorded master supply".into(),
                                     "Right recorded master supply".into(),
@@ -776,7 +795,7 @@ pub(super) fn render(
                             Query::ReviewMasterPort(".local/synthetic-master.json".into(), "Synthetic bench".into(), 8),
                             Ok(Output {
                                 text: "Recorded port check · Synthetic bench · port 8\nConnected Vendor ID · Match · expected 65535 · recorded 65535".into(),
-                                port_configuration: Some("Port 8 · Cycle preset automatic".into()),
+                                details: Some(("Port configuration", "Port 8 · Cycle preset automatic".into())),
                                 comparison_sources: None,
                             }),
                         );
@@ -1008,6 +1027,7 @@ pub(super) fn render(
                     Some("Saved ISDU reply · 66:1 · Synthetic bench\nRaw reply · FFEC")
                 }
                 "offline-raw-isdu-profile" => Some("Decoded value details"),
+                "offline-raw-isdu-comparison" => Some("Wire byte differences"),
                 "offline-master-comparison" => Some("Right recorded master supply"),
                 "offline-master-port-check" => Some(
                     "Recorded port check · Synthetic bench · port 8\nConnected Vendor ID · Match · expected 65535 · recorded 65535",
@@ -1776,7 +1796,7 @@ mod tests {
     #[test]
     fn all_built_in_views_render_without_input_or_profile_changes() -> Result<()> {
         let cases = render(&Context::default(), |_, _, _| Ok(()))?;
-        assert_eq!(cases.len(), 145);
+        assert_eq!(cases.len(), 146);
         assert!(
             cases
                 .iter()

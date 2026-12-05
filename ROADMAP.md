@@ -2,6 +2,8 @@
 
 ## Windows preview
 
+- Compare two raw ISDU snapshots at the same address. Show changed wire offsets and retained connection evidence, including failed or empty replies.
+
 - Use a raw ISDU snapshot as the reply source for two-catalog comparison, including replies captured before an IODD was available.
 
 - Decode a raw ISDU snapshot with another saved IODD profile. Keep the original read evidence visible and report the selected profile’s identity check against the recorded device.

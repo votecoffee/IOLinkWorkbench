@@ -25,6 +25,7 @@ mod process_readback_comparison;
 mod process_readback_profile;
 mod profile_characteristic;
 mod raw_isdu;
+mod raw_isdu_comparison;
 mod snapshot;
 mod snapshot_profile;
 pub use crate::snapshot_file::check_destination;
@@ -76,6 +77,7 @@ pub use profile_characteristic::{
     decode_profile_characteristic,
 };
 pub use raw_isdu::{RawIsduProfileReview, RawIsduReview, RawIsduSnapshot};
+pub use raw_isdu_comparison::{RawIsduComparison, compare_raw_isdu_snapshots};
 pub use snapshot::{Review, SavedRead, Snapshot, read_snapshot};
 pub use snapshot_profile::{DiagnosticProfileComparison, compare_diagnostics_profile};
 

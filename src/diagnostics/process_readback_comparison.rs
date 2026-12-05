@@ -29,6 +29,24 @@ pub struct ReadbackByteChange {
     pub xor_mask: Option<u8>,
 }
 
+impl ReadbackByteChange {
+    pub(super) fn text(&self) -> String {
+        let label = |byte: Option<u8>| {
+            byte.map_or_else(|| "absent".into(), |value| format!("0x{value:02X}"))
+        };
+        let mut text = format!(
+            "Byte {} · {} → {}",
+            self.byte_offset,
+            label(self.left),
+            label(self.right)
+        );
+        if let Some(mask) = self.xor_mask {
+            let _ = write!(text, " · XOR 0x{mask:02X}");
+        }
+        text
+    }
+}
+
 #[derive(Serialize)]
 pub struct ReadbackFieldChange {
     pub name: String,
@@ -77,19 +95,7 @@ impl ProcessReadbackComparison<'_> {
         );
         if let Some(changes) = &self.byte_changes {
             for change in changes {
-                let label = |byte: Option<u8>| {
-                    byte.map_or_else(|| "absent".into(), |b| format!("0x{b:02X}"))
-                };
-                let _ = write!(
-                    text,
-                    "\nByte {} · {} → {}",
-                    change.byte_offset,
-                    label(change.left),
-                    label(change.right),
-                );
-                if let Some(mask) = change.xor_mask {
-                    let _ = write!(text, " · XOR 0x{mask:02X}");
-                }
+                let _ = write!(text, "\n{}", change.text());
             }
         }
         if let Some(issue) = self.reply.interpretation_issue {
@@ -178,7 +184,7 @@ pub fn compare_process_readbacks<'a>(
     })
 }
 
-fn compare_bytes(left: &[u8], right: &[u8]) -> Vec<ReadbackByteChange> {
+pub(super) fn compare_bytes(left: &[u8], right: &[u8]) -> Vec<ReadbackByteChange> {
     (0..left.len().max(right.len()))
         .filter_map(|byte_offset| {
             let left = left.get(byte_offset).copied();

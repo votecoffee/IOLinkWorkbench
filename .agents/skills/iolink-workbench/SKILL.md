@@ -65,6 +65,7 @@ For GUI navigation, read `docs/GUI_WORKFLOW.md`. Device, Inputs, Logging, Mappin
 - Save one documented raw address with `isdu PROFILE INDEX [SUBINDEX] --snapshot FILE` or **Parameters → Raw ISDU → Save a raw ISDU snapshot**. Open it offline with `review-isdu FILE` or **Offline → Parameter snapshot → Raw ISDU snapshot**. Review the recorded bytes or failure and any accepted connection observation. The embedded catalog can supply an interpretation when available.
 - To apply a newly imported IODD to a saved raw reply, choose **Decode with another profile** in the raw snapshot panel or use `review-isdu FILE --profile PROFILE`. Review the selected interpretation and identity check together with the original read. Missing or conflicting evidence remains visible.
 - To compare two catalog interpretations of a saved raw ISDU or named parameter reply, choose **Saved snapshot** in **Compare saved parameter catalogs** or pass `--reply-snapshot FILE` to `compare-parameter-catalogs LEFT RIGHT`. The report retains the recorded address and both profiles’ identity checks.
+- To compare two recorded replies, use **Raw ISDU snapshot → Compare with another snapshot** or `compare-isdu LEFT RIGHT`. Review changed wire bytes at the same address, both saved reads, and matching, differing, or incomplete connection evidence.
 
 ## Non-obvious constraints
 

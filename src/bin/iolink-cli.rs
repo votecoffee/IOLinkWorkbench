@@ -430,6 +430,8 @@ enum Command {
         #[arg(long)]
         profile: Option<PathBuf>,
     },
+    /// Compare exact reply bytes from two raw ISDU snapshots at the same address.
+    CompareIsdu { left: PathBuf, right: PathBuf },
     /// Capture explicitly profiled ports of the same master concurrently, up to its port limit.
     CapturePorts {
         output: PathBuf,
@@ -1525,6 +1527,16 @@ fn main() -> Result<()> {
             ensure!(
                 review.ok(),
                 "the saved ISDU query failed; see the recorded outcome above"
+            );
+        }
+        Command::CompareIsdu { left, right } => {
+            let left = diagnostics::RawIsduSnapshot::load(&left)?;
+            let right = diagnostics::RawIsduSnapshot::load(&right)?;
+            let comparison = diagnostics::compare_raw_isdu_snapshots(&left, &right)?;
+            print!("{}", toml::to_string_pretty(&comparison)?);
+            ensure!(
+                comparison.ok(),
+                "saved ISDU bytes cannot be compared; see both retained reviews above"
             );
         }
         Command::CapturePorts {

@@ -2168,6 +2168,79 @@ def verify_raw_isdu_snapshots(cli, profile, output, loopback=False):
     assert Gateway.requests == before
     print("PASS: saved raw ISDU replies and failures")
     verify_raw_isdu_profile(cli, path, profile, rejected, output / "decode-with-profile")
+    verify_raw_isdu_comparison(cli, path, rejected, output / "compare-raw-snapshots")
+
+
+def verify_raw_isdu_comparison(cli, snapshot, failure, output):
+    output.mkdir()
+    before = Gateway.requests
+    original = snapshot.read_bytes()
+    original_failure = failure.read_bytes()
+    evidence = json.loads(original)
+    read = evidence["read"]
+    assert (read["index"], read["subindex"], read["raw_hex"]) == (66, 1, "FFEC")
+
+    def compare(left, right, code=0):
+        saved = (left.read_bytes(), right.read_bytes())
+        result = tomllib.loads(run(cli, "compare-isdu", left, right, expected=code))
+        assert saved == (left.read_bytes(), right.read_bytes())
+        return result
+
+    def fixture(name, **read_changes):
+        path = output / f"{name}.json"
+        path.write_text(json.dumps({**evidence, "read": {**read, **read_changes}}), encoding="utf-8")
+        return path
+
+    equal = compare(snapshot, snapshot)
+    assert equal["address_matches"] and equal["same_wire_bytes"] and equal["byte_changes"] == []
+    assert equal["recorded_context"] == "matches"
+    assert equal["left"] == equal["right"] == tomllib.loads(run(cli, "review-isdu", snapshot))
+
+    changed = fixture("changed", raw_hex="FFED00")
+    result = compare(snapshot, changed)
+    assert result["address_matches"] and not result["same_wire_bytes"]
+    assert result["recorded_context"] == "matches" and "context_issue" not in result
+    assert result["byte_changes"] == [
+        {"byte_offset": 1, "left": 236, "right": 237, "xor_mask": 1},
+        {"byte_offset": 2, "right": 0},
+    ]
+    assert compare(changed, snapshot)["byte_changes"][-1] == {"byte_offset": 2, "left": 0}
+
+    other_address = compare(snapshot, fixture("other-address", subindex=2), 1)
+    assert not other_address["address_matches"] and "addresses differ" in other_address["comparison_issue"]
+    assert "same_wire_bytes" not in other_address and "byte_changes" not in other_address
+    assert other_address["right"]["read"]["subindex"] == 2
+    missing = compare(snapshot, failure, 1)
+    assert missing["recorded_context"] == "unavailable" and missing["address_matches"]
+    assert missing["right"]["read"]["read_error"] and "byte_changes" not in missing
+    accepted = fixture("accepted-but-failed", raw_hex=None, read_error="Saved reply timed out")
+    assert compare(snapshot, accepted, 1)["recorded_context"] == "matches"
+
+    empty = fixture("empty", raw_hex="")
+    empty_pair = compare(empty, empty)
+    assert empty_pair["same_wire_bytes"] and empty_pair["byte_changes"] == []
+    assert empty_pair["left"]["read"]["raw_hex"] == ""
+    assert compare(empty, snapshot)["byte_changes"][0] == {"byte_offset": 0, "right": 255}
+
+    for serial, context in [("SECOND-SENSOR", "differs"), (None, "unavailable")]:
+        observed = {**read["observation"], "identity": {**read["observation"]["identity"], "serial": serial}}
+        path = fixture(context, observation=observed)
+        result = compare(snapshot, path)
+        assert result["same_wire_bytes"] and result["recorded_context"] == context and result["context_issue"]
+    if read["observation"]["gateway"] != "simulator":
+        other_route = output / "other-endpoint.json"
+        profile = evidence["profile"]
+        other_route.write_text(json.dumps({**evidence, "profile": {**profile, "connection": {
+            **profile["connection"], "endpoint": "http://127.0.0.1:1",
+        }}}), encoding="utf-8")
+        result = compare(snapshot, other_route)
+        assert result["same_wire_bytes"] and result["recorded_context"] == "differs"
+        assert "endpoints differ" in result["context_issue"]
+
+    invalid = fixture("invalid-hex", raw_hex="ffec")
+    assert not run(cli, "compare-isdu", snapshot, invalid, expected=1)
+    assert Gateway.requests == before and snapshot.read_bytes() == original and failure.read_bytes() == original_failure
+    print("PASS: raw ISDU snapshot wire changes and recorded comparison limits")
 
 
 def verify_raw_isdu_profile(cli, snapshot, profile, failure, output):

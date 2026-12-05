@@ -32,7 +32,7 @@ pub struct RawIsduReview<'a> {
     workbench_version: &'a str,
     decoder_version: &'static str,
     profile_name: &'a str,
-    read: &'a SavedRead,
+    pub(super) read: &'a SavedRead,
     utf8: Option<String>,
     interpretation: Option<RecordedInterpretation<'a>>,
 }
@@ -124,7 +124,7 @@ impl RawIsduSnapshot {
         })
     }
 
-    fn review_payload(&self, bytes: Option<&[u8]>) -> RawIsduReview<'_> {
+    pub(super) fn review_payload(&self, bytes: Option<&[u8]>) -> RawIsduReview<'_> {
         let interpretation = bytes.filter(|_| self.profile.iodd.is_some()).map(|bytes| {
             RecordedInterpretation::decode(
                 &self.profile,

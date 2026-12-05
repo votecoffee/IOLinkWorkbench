@@ -73,7 +73,8 @@ def verify(gui, output):
     expected.add(("formats", "offline-master-port-check"))
     expected.add(("formats", "offline-raw-isdu-snapshot"))
     expected.add(("formats", "offline-raw-isdu-profile"))
-    assert len(cases) == len(expected) == 145 and {(case["profile"], case["tab"]) for case in cases} == expected
+    expected.add(("formats", "offline-raw-isdu-comparison"))
+    assert len(cases) == len(expected) == 146 and {(case["profile"], case["tab"]) for case in cases} == expected
     for case in cases:
         assert case["passes"] == 2 and case["shapes"] > 0 and case["meshes"] > 0 and case["triangles"] > 0
         assert (case["width"], case["height"]) == (1130, 790)

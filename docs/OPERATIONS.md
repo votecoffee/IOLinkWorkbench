@@ -359,6 +359,18 @@ The selected profile resolves the recorded index and subindex. Expand **Recorded
 
 The report checks the selected profile's identity pins against the recorded observation. A conflict returns exit 1 with any decoded values still available. Missing identity evidence is shown as partial or unavailable. A missing reply, absent declaration, or decode error also returns exit 1 with the available saved evidence. Without **--profile**, the CLI uses the snapshot's embedded context as usual.
 
+### Compare two raw ISDU snapshots
+
+In **Offline → Parameter snapshot → Raw ISDU snapshot**, select the first file. Open **Compare with another snapshot**, select the second file, and choose **Compare saved replies**.
+
+```powershell
+.\iolink-cli.exe compare-isdu .\.local\before-isdu.json .\.local\after-isdu.json
+```
+
+Matching addresses and two available replies enable byte comparison. **Wire byte differences** lists zero-based offsets from the first byte on the wire. A missing byte has no value or XOR mask. A saved empty reply has a length of zero and participates in the comparison. Both original reviews retain their bytes, timestamps, identity, and any errors.
+
+The result reports the recorded connection context as matching, different, or unavailable. A context difference still allows exact byte comparison for the same address. The result describes the two saved observations. Exit 1 indicates unavailable wire comparison, including a different address or a query that has no reply.
+
 ### Compare saved parameter catalogs
 
 Open **Offline → Parameter bytes → Compare saved parameter catalogs** and select two saved TOML profiles. The report pairs declarations by ISDU index and record members by subindex. It shows added and removed entries, changed properties such as access and defaults, and exact definitions for the affected addresses. Array length and access changes appear at the parent index. Changes to the shared element definition appear once for the array.

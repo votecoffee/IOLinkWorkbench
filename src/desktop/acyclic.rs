@@ -142,6 +142,7 @@ pub(super) enum Query {
     Raw(u16, u8),
     SavedRawIsdu(PathBuf),
     ReviewRawIsduProfile(PathBuf, PathBuf),
+    CompareRawIsduSnapshots(PathBuf, PathBuf),
     ProductId(String),
     Events,
     LayoutCondition(layout_condition::Plan),
@@ -174,7 +175,9 @@ impl Query {
         match self {
             Self::Named { .. } => Kind::Named,
             Self::Raw(..) => Kind::Raw,
-            Self::SavedRawIsdu(_) | Self::ReviewRawIsduProfile(..) => Kind::SavedRawIsdu,
+            Self::SavedRawIsdu(_)
+            | Self::ReviewRawIsduProfile(..)
+            | Self::CompareRawIsduSnapshots(..) => Kind::SavedRawIsdu,
             Self::ProductId(_) => Kind::ProductId,
             Self::Events => Kind::Events,
             Self::LayoutCondition(_) => Kind::LayoutCondition,
@@ -217,6 +220,13 @@ impl Query {
                     "Saved raw ISDU · {} · Decode with {}",
                     snapshot.display(),
                     profile.display()
+                )
+            }
+            Self::CompareRawIsduSnapshots(left, right) => {
+                format!(
+                    "Raw ISDU snapshots · {} → {}",
+                    left.display(),
+                    right.display()
                 )
             }
             Self::ProductId(expected) => {
@@ -308,7 +318,7 @@ impl Query {
 #[derive(Debug)]
 pub(super) struct Output {
     pub text: String,
-    pub port_configuration: Option<String>,
+    pub details: Option<(&'static str, String)>,
     pub comparison_sources: Option<[String; 2]>,
 }
 
@@ -316,7 +326,9 @@ impl From<&MasterInspection> for Output {
     fn from(inspection: &MasterInspection) -> Self {
         Self {
             text: inspection.text(),
-            port_configuration: inspection.port_configuration_text(),
+            details: inspection
+                .port_configuration_text()
+                .map(|text| ("Port configuration", text)),
             comparison_sources: None,
         }
     }
@@ -326,7 +338,7 @@ impl From<diagnostics::DeviceRevisionComparison<'_>> for Output {
     fn from(comparison: diagnostics::DeviceRevisionComparison<'_>) -> Self {
         Self {
             text: comparison.summary_text(),
-            port_configuration: None,
+            details: None,
             comparison_sources: Some([comparison.left.text(), comparison.right.text()]),
         }
     }
@@ -336,7 +348,7 @@ impl From<diagnostics::ProcessReadbackComparison<'_>> for Output {
     fn from(comparison: diagnostics::ProcessReadbackComparison<'_>) -> Self {
         Self {
             text: comparison.summary_text(),
-            port_configuration: None,
+            details: None,
             comparison_sources: Some([comparison.left.text(), comparison.right.text()]),
         }
     }
@@ -346,7 +358,7 @@ impl From<diagnostics::AccessLocksComparison> for Output {
     fn from(comparison: diagnostics::AccessLocksComparison) -> Self {
         Self {
             text: comparison.summary_text(),
-            port_configuration: None,
+            details: None,
             comparison_sources: Some([comparison.left.text(), comparison.right.text()]),
         }
     }
@@ -356,7 +368,7 @@ impl From<diagnostics::ErrorCountComparison<'_>> for Output {
     fn from(comparison: diagnostics::ErrorCountComparison<'_>) -> Self {
         Self {
             text: comparison.summary_text(),
-            port_configuration: None,
+            details: None,
             comparison_sources: Some([comparison.left.text(), comparison.right.text()]),
         }
     }
@@ -366,7 +378,7 @@ impl From<String> for Output {
     fn from(text: String) -> Self {
         Self {
             text,
-            port_configuration: None,
+            details: None,
             comparison_sources: None,
         }
     }
@@ -421,6 +433,7 @@ pub(super) struct Reads {
     pub(super) raw_isdu_save: String,
     raw_isdu_open: String,
     raw_isdu_profile: String,
+    raw_isdu_compare: String,
 }
 
 impl Reads {
@@ -494,8 +507,8 @@ fn saved_master_output(snapshot: &MasterInspectionSnapshot) -> Output {
 
 fn saved_master_text(snapshot: &MasterInspectionSnapshot) -> String {
     let mut output = saved_master_output(snapshot);
-    if let Some(configuration) = output.port_configuration {
-        output.text.push_str("\n\nPort configuration\n");
+    if let Some((label, configuration)) = output.details {
+        output.text.push_str(&format!("\n\n{label}\n"));
         output.text.push_str(&configuration);
     }
     output.text
@@ -552,8 +565,46 @@ impl App {
                                         let preview = snapshot.review_with_profile(&profile)?;
                                         Ok(Output {
                                             text: preview.summary_text(),
-                                            port_configuration: None,
+                                            details: None,
                                             comparison_sources: Some(preview.source_texts()),
+                                        })
+                                    },
+                                );
+                                ui.close_menu();
+                            }
+                        });
+                        ui.menu_button("Compare with another snapshot", |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.acyclic.raw_isdu_compare)
+                                    .hint_text("Second raw ISDU snapshot JSON path")
+                                    .desired_width(310.0),
+                            );
+                            let right = self.acyclic.raw_isdu_compare.trim();
+                            if ui
+                                .add_enabled(
+                                    !right.is_empty(),
+                                    egui::Button::new("Compare saved replies"),
+                                )
+                                .clicked()
+                            {
+                                let left = PathBuf::from(self.acyclic.raw_isdu_open.trim());
+                                let right = PathBuf::from(right);
+                                self.start_acyclic_output(
+                                    Query::CompareRawIsduSnapshots(left.clone(), right.clone()),
+                                    move || {
+                                        let left = diagnostics::RawIsduSnapshot::load(&left)?;
+                                        let right = diagnostics::RawIsduSnapshot::load(&right)?;
+                                        let comparison =
+                                            diagnostics::compare_raw_isdu_snapshots(&left, &right)?;
+                                        Ok(Output {
+                                            text: comparison.summary_text(),
+                                            details: comparison
+                                                .byte_changes_text()
+                                                .map(|text| ("Wire byte differences", text)),
+                                            comparison_sources: Some([
+                                                comparison.left.text(),
+                                                comparison.right.text(),
+                                            ]),
                                         })
                                     },
                                 );
@@ -693,7 +744,7 @@ impl App {
                 Ok(Output {
                     text: report.summary_text(),
                     comparison_sources: Some(report.source_texts()?),
-                    port_configuration: None,
+                    details: None,
                 })
             },
         );
@@ -779,7 +830,7 @@ impl App {
                 Ok(Output {
                     text,
                     comparison_sources: Some(sources),
-                    port_configuration: None,
+                    details: None,
                 })
             },
         );
@@ -905,7 +956,7 @@ impl App {
                                         saved_master_text(&comparison.left),
                                         saved_master_text(&comparison.right),
                                     ]),
-                                    port_configuration: None,
+                                    details: None,
                                 })
                             },
                         );
@@ -924,7 +975,9 @@ impl App {
             let review = review_master_port(&snapshot, &profile)?;
             Ok(Output {
                 text: review.text(),
-                port_configuration: review.port_configuration_text(),
+                details: review
+                    .port_configuration_text()
+                    .map(|text| ("Port configuration", text)),
                 comparison_sources: None,
             })
         });
@@ -1116,7 +1169,7 @@ impl App {
                 Ok(Output {
                     text: comparison.summary_text(),
                     comparison_sources: Some(comparison.source_texts()?),
-                    port_configuration: None,
+                    details: None,
                 })
             },
         );
@@ -1427,7 +1480,7 @@ impl App {
                                         report.left.text(),
                                         report.right.text(),
                                     ]),
-                                    port_configuration: None,
+                                    details: None,
                                 })
                             },
                         );
@@ -1581,8 +1634,8 @@ impl App {
             }
             match &reading.output {
                 Ok(output) => {
-                    if let Some(configuration) = &output.port_configuration {
-                        ui.collapsing("Port configuration", |ui| {
+                    if let Some((label, configuration)) = &output.details {
+                        ui.collapsing(*label, |ui| {
                             ui.monospace(configuration);
                         });
                     }
@@ -1606,6 +1659,9 @@ impl App {
                             }
                             Query::ReviewRawIsduProfile(..) => {
                                 ("Recorded ISDU read", "Decoded value details")
+                            }
+                            Query::CompareRawIsduSnapshots(..) => {
+                                ("Left raw ISDU snapshot", "Right raw ISDU snapshot")
                             }
                             Query::CompareAccessLocks(..) => {
                                 ("Left access locks snapshot", "Right access locks snapshot")

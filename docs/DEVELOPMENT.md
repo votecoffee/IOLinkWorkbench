@@ -98,6 +98,8 @@ The raw snapshot profile preview passes the checked reply bytes to the existing 
 
 The catalog comparison accepts both named parameter and raw ISDU snapshot formats. Regression checks compare saved raw bytes with manual hex replay, retain the recorded context, and cover identity conflicts, empty replies, failed queries, and invalid snapshot data. Previous named catalog comparison output remains compatible.
 
+Raw snapshot comparison uses the shared byte-difference renderer and recorded connection checks. Headless checks cover equal bytes, changed lengths, absent bytes and XOR masks, zero-byte replies, different addresses, failed reads, and changed or missing connection evidence. The GUI exposes the byte positions and both saved reviews.
+
 The saved master port check shares the live ifm mode matcher. Headless tests reuse all four model inventories, cover normalized origins, route and pin conflicts, numeric mode, missing or zero device IDs, and partial inspections, and verify that review leaves files and request counts intact.
 
 The revised diagnostic profile preview uses the same verified snapshot and its checked 37:0 bytes. Headless checks cover catalog edits, repeated event codes, master/port qualifiers, identity conflicts, malformed bytes, partial reads, and source preservation. The offscreen GUI check covers the changed-slot summary and revised interpretation disclosure.
