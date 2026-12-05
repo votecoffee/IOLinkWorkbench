@@ -4736,6 +4736,9 @@ def verify_parameter_catalog_comparison(cli, scalar, record, array, output):
     assert scaled["left"]["decoded"]["displays"][0]["value"] == "0.0"
     assert scaled["right"]["decoded"]["displays"][0]["value"] == "-2.0"
     verify_catalog_snapshot_replay(cli, record, rescaled, output / "snapshot-replay")
+    raw = output / "raw-recorded.json"
+    run(cli, "isdu", record, 66, 1, "--snapshot", raw)
+    verify_catalog_raw_snapshot(cli, raw, record, rescaled, output / "raw-snapshot-replay")
 
     packed = compare(record, edited_record, reply=(66, 0, "FFEC010A54455354"))["reply"]
     assert packed["differences"]["compared_members"] == 4
@@ -4767,6 +4770,73 @@ def verify_parameter_catalog_comparison(cli, scalar, record, array, output):
     for malformed in ("F", "GG", "00" * 233):
         assert not run(cli, command, scalar, scalar, "--index", 64, "--payload", malformed, expected=1)
     assert Gateway.requests == requests
+
+
+def verify_catalog_raw_snapshot(cli, snapshot, first, second, output):
+    output.mkdir()
+    request_count = Gateway.requests
+    original = snapshot.read_bytes()
+    recorded = json.loads(original)
+    recorded["profile"]["iodd"] = None
+    read = recorded["read"]
+    uncatalogued = output / "recorded-raw.json"
+    uncatalogued.write_text(json.dumps(recorded), encoding="utf-8")
+    inputs = (first, second, uncatalogued, snapshot)
+    saved = [path.read_bytes() for path in inputs]
+    command = "compare-parameter-catalogs"
+
+    def compare(path, right=second, code=0):
+        return tomllib.loads(run(cli, command, first, right, "--reply-snapshot", path,
+                                 expected=code))["reply"]
+
+    reply = compare(uncatalogued)
+    assert (reply["index"], reply["subindex"], reply["raw_hex"]) == (66, 1, "FFEC")
+    assert reply["left"]["decoded"]["displays"][0]["value"] == "0.0"
+    assert reply["right"]["decoded"]["displays"][0]["value"] == "-2.0"
+    assert reply["differences"]["properties"] == ["display values"]
+    source = reply["snapshot_source"]
+    assert source["kind"] == "raw_isdu" and "parameter_id" not in source
+    assert Path(source["file"]) == uncatalogued
+    assert source["profile_name"] == recorded["profile"]["name"]
+    assert source["workbench_version"] == recorded["workbench_version"]
+    for key in ("host_read_utc", "read_duration_us"):
+        assert source[key] == read[key]
+    assert source["observation"]["port"] == read["observation"]["port"]
+    assert source["observation"]["identity"]["device_id"] == read["observation"]["identity"]["device_id"]
+    assert "baseline_uses_embedded_profile" not in source
+    pasted = tomllib.loads(run(cli, command, first, second, "--index", 66, "--subindex", 1,
+                               "--payload", "FF EC"))["reply"]
+    assert {key: value for key, value in reply.items() if key != "snapshot_source"} == pasted
+
+    mismatch = output / "mismatched-id.toml"
+    run(cli, "set-identity", second, mismatch, "--device-id", 999)
+    conflicted = compare(uncatalogued, right=mismatch)
+    assert "identity mismatch" in conflicted["snapshot_source"]["right_identity_check"]
+    assert conflicted["right"]["decoded"] == reply["right"]["decoded"]
+
+    empty = output / "empty.json"
+    empty.write_text(json.dumps({**recorded, "read": {**read, "raw_hex": ""}}), encoding="utf-8")
+    empty_reply = compare(empty, code=1)
+    assert empty_reply["raw_hex"] == "" and empty_reply["left"]["decoded"]["decode_error"]
+    assert "differences" not in empty_reply
+
+    invalid = output / "invalid.json"
+    invalid.write_text(json.dumps({**recorded, "kind": "another_snapshot"}), encoding="utf-8")
+    assert not run(cli, command, first, second, "--reply-snapshot", invalid, expected=1)
+    invalid.write_text(json.dumps({**recorded, "read": {**read, "raw_hex": "00" * 233}}),
+                       encoding="utf-8")
+    assert not run(cli, command, first, second, "--reply-snapshot", invalid, expected=1)
+
+    failed = output / "failed.json"
+    reason = "Synthetic gateway reply unavailable"
+    failed.write_text(json.dumps({**recorded, "read": {**read, "raw_hex": None, "read_error": reason}}),
+                      encoding="utf-8")
+    failure = subprocess.run([str(cli), command, str(first), str(second), "--reply-snapshot", str(failed)],
+                             cwd=ROOT, capture_output=True, encoding="utf-8", timeout=30)
+    assert failure.returncode == 1 and not failure.stdout
+    assert "66:1" in failure.stderr and reason in failure.stderr
+    assert request_count == Gateway.requests and saved == [path.read_bytes() for path in inputs]
+    print("PASS: compare two catalogs using a saved raw ISDU reply")
 
 
 def verify_catalog_snapshot_replay(cli, record, rescaled, output):

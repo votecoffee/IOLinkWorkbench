@@ -2,6 +2,7 @@
 use super::{Profile, pair_by};
 use crate::{
     decode::{hex, parse_hex_bounded},
+    diagnostics::RawIsduSnapshot,
     iodd::{Access, DecodedParameter, Parameter, RecordValue},
     parameter_snapshot::{Observation, Snapshot},
 };
@@ -35,7 +36,10 @@ pub struct SnapshotSource {
     pub file: PathBuf,
     pub workbench_version: String,
     pub profile_name: String,
-    pub parameter_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parameter_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
     pub host_read_utc: String,
     pub read_duration_us: u64,
     pub observation: Observation,
@@ -171,23 +175,33 @@ impl<'a> ReplyComparison<'a> {
             payload,
         } = request;
         let bytes = parse_hex_bounded(payload, 232)?;
-        let left = Side::decode(left, index, subindex, &bytes);
-        let right = Side::decode(right, index, subindex, &bytes);
+        Ok(Self::from_bytes(left, right, index, subindex, &bytes))
+    }
+
+    fn from_bytes(
+        left: &'a Profile,
+        right: &'a Profile,
+        index: u16,
+        subindex: u8,
+        bytes: &[u8],
+    ) -> Self {
+        let left = Side::decode(left, index, subindex, bytes);
+        let right = Side::decode(right, index, subindex, bytes);
         let differences = left
             .decoded
             .as_ref()
             .zip(right.decoded.as_ref())
             .filter(|(left, right)| left.decode_error.is_none() && right.decode_error.is_none())
             .map(|(left, right)| compare_decoded(left, right));
-        Ok(Self {
+        Self {
             index,
             subindex,
-            raw_hex: hex(&bytes),
+            raw_hex: hex(bytes),
             left,
             right,
             differences,
             snapshot_source: None,
-        })
+        }
     }
 
     pub(super) fn from_snapshot(
@@ -206,24 +220,54 @@ impl<'a> ReplyComparison<'a> {
                 payload: &snapshot.raw_hex,
             },
         )?;
-        let check_identity = |profile: &Profile| match profile
-            .expected_identity
-            .verify(&snapshot.observation.identity)
-        {
-            Ok(check) => check.to_owned(),
-            Err(error) => error.to_string(),
-        };
         reply.snapshot_source = Some(SnapshotSource {
             file: path.to_owned(),
             workbench_version: snapshot.workbench_version.clone(),
             profile_name: snapshot.profile.name.clone(),
-            parameter_id: snapshot.parameter_id.clone(),
+            parameter_id: Some(snapshot.parameter_id.clone()),
+            kind: None,
             host_read_utc: snapshot.host_read_utc.clone(),
             read_duration_us: snapshot.read_duration_us,
-            left_identity_check: check_identity(left),
-            right_identity_check: check_identity(right),
+            left_identity_check: identity_check(left, &snapshot.observation),
+            right_identity_check: identity_check(right, &snapshot.observation),
             observation: snapshot.observation.clone(),
             baseline_uses_embedded_profile,
+        });
+        Ok(reply)
+    }
+
+    pub(super) fn from_raw_snapshot(
+        left: &'a Profile,
+        right: &'a Profile,
+        path: &Path,
+        snapshot: &RawIsduSnapshot,
+    ) -> Result<Self> {
+        let read = &snapshot.read;
+        let bytes = snapshot.checked_payload()?.with_context(|| {
+            format!(
+                "Saved raw ISDU {}:{} has no reply · {}",
+                read.index,
+                read.subindex,
+                read.read_error.as_deref().unwrap_or("unavailable")
+            )
+        })?;
+        let observation = read
+            .observation
+            .as_ref()
+            .context("Saved raw reply has no connection observation")?;
+        let mut reply = Self::from_bytes(left, right, read.index, read.subindex, &bytes);
+        reply.snapshot_source = Some(SnapshotSource {
+            file: path.to_owned(),
+            workbench_version: snapshot.workbench_version.clone(),
+            profile_name: snapshot.profile.name.clone(),
+            parameter_id: None,
+            kind: Some("raw_isdu"),
+            host_read_utc: read.host_read_utc.clone(),
+            read_duration_us: read.read_duration_us,
+            left_identity_check: identity_check(left, observation),
+            right_identity_check: identity_check(right, observation),
+            observation: observation.clone(),
+            baseline_uses_embedded_profile: false,
         });
         Ok(reply)
     }
@@ -236,7 +280,13 @@ impl<'a> ReplyComparison<'a> {
         let _ = write!(
             text,
             "\n\nRecorded reply · {}:{} · {}",
-            self.index, self.subindex, self.raw_hex
+            self.index,
+            self.subindex,
+            if self.raw_hex.is_empty() {
+                "Empty"
+            } else {
+                &self.raw_hex
+            }
         );
         if let Some(source) = &self.snapshot_source {
             if source.baseline_uses_embedded_profile {
@@ -248,7 +298,7 @@ impl<'a> ReplyComparison<'a> {
                 "\nSaved snapshot · {}\n{} · {} · host {}\nRecorded master {} · firmware {} · port {}\nRecorded Vendor ID {:?} · Device ID {:?}\nFirst profile identity · {}\nSecond profile identity · {}",
                 source.file.display(),
                 source.profile_name,
-                source.parameter_id,
+                source.parameter_id.as_deref().unwrap_or("Raw ISDU"),
                 source.host_read_utc,
                 observed.model,
                 observed.firmware,
@@ -284,6 +334,13 @@ impl<'a> ReplyComparison<'a> {
                 member.properties.join(", ")
             );
         }
+    }
+}
+
+fn identity_check(profile: &Profile, observation: &Observation) -> String {
+    match profile.expected_identity.verify(&observation.identity) {
+        Ok(check) => check.to_owned(),
+        Err(error) => error.to_string(),
     }
 }
 

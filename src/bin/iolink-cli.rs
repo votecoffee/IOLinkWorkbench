@@ -163,7 +163,7 @@ enum Command {
         /// Hexadecimal ISDU reply to decode using both catalogs.
         #[arg(long, value_name = "HEX", requires = "index")]
         payload: Option<String>,
-        /// Use the recorded address, bytes, and context of a saved parameter snapshot.
+        /// Use the address, bytes, and context from a named parameter or raw ISDU snapshot.
         #[arg(long, value_name = "JSON", conflicts_with_all = ["index", "subindex", "payload"])]
         reply_snapshot: Option<PathBuf>,
     },

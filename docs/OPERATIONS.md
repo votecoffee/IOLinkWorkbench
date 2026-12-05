@@ -377,11 +377,14 @@ Expand **Decode a recorded ISDU reply** and choose **Hex bytes** to enter an ind
 
 The preview uses the same address and bytes on both profiles. It compares the unscaled value, named value, assessment, and display values. A whole record or array compares usable members by subindex within the same datatype. Each side retains its declared access, decoded result, and any errors. If a declaration is absent or a reply needs decoding review, the CLI prints the available results and returns 1. Omit subindex for a whole reply at subindex 0.
 
-Choose **Saved snapshot** to use the address and bytes from a previously saved parameter read. The report includes the snapshot's host read time, recorded master and port, and observed device identity. It checks each profile's configured identity against that observation. A mismatch remains visible alongside the offline decode.
+Choose **Saved snapshot** to use the address and bytes from a named parameter snapshot or a raw ISDU snapshot. The report includes the host read time and duration, recorded master and port, and observed device identity. It checks each selected profile's configured identity against that observation. A mismatch remains visible alongside the offline decode.
 
 ~~~powershell
 .\iolink-cli.exe compare-parameter-catalogs before.toml after.toml --reply-snapshot .\.local\recorded-parameter.json
+.\iolink-cli.exe compare-parameter-catalogs before.toml after.toml --reply-snapshot .\.local\isdu-66-1.json
 ~~~
+
+For a raw snapshot, Workbench uses the saved index and subindex even if the original profile had no IODD. The report marks the source as `raw_isdu`. If the snapshot holds a read failure, the command reports the address and recorded error. An empty reply reaches both decoders as zero bytes.
 
 #### Use the snapshot's embedded catalog as the baseline
 

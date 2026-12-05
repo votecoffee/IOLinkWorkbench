@@ -22,9 +22,9 @@ enum Kind {
 pub struct RawIsduSnapshot {
     kind: Kind,
     format_version: u32,
-    workbench_version: String,
-    profile: Profile,
-    read: SavedRead,
+    pub(crate) workbench_version: String,
+    pub(crate) profile: Profile,
+    pub(crate) read: SavedRead,
 }
 
 #[derive(Serialize)]
@@ -72,7 +72,7 @@ impl RawIsduSnapshot {
         Ok(snapshot)
     }
 
-    fn checked_payload(&self) -> Result<Option<Vec<u8>>> {
+    pub(crate) fn checked_payload(&self) -> Result<Option<Vec<u8>>> {
         ensure!(
             self.format_version == FORMAT_VERSION,
             "unsupported raw ISDU snapshot version"

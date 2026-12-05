@@ -2,6 +2,8 @@
 
 ## Windows preview
 
+- Use a raw ISDU snapshot as the reply source for two-catalog comparison, including replies captured before an IODD was available.
+
 - Decode a raw ISDU snapshot with another saved IODD profile. Keep the original read evidence visible and report the selected profile’s identity check against the recorded device.
 
 - Save a raw ISDU reply or failure at a chosen index and subindex. Review the bytes and connection evidence offline, with typed interpretation from the embedded catalog when available.

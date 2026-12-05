@@ -1,9 +1,13 @@
 //! Compare saved IODD parameter declarations by ISDU index and record subindex.
 use super::{Imported, Profile};
-use crate::iodd::{Parameter, RecordItem};
-use crate::parameter_snapshot::Snapshot;
+use crate::{
+    diagnostics::RawIsduSnapshot,
+    iodd::{Parameter, RecordItem},
+    parameter_snapshot::Snapshot,
+    snapshot_file,
+};
 use anyhow::Context;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
@@ -116,7 +120,26 @@ pub fn compare_with_snapshot<'a>(
     right: &'a Profile,
     path: &Path,
 ) -> anyhow::Result<Comparison<'a>> {
-    SavedReply::load(path)?.compare(left, right, false)
+    let source: ReplyFile = snapshot_file::load(path, "saved ISDU reply")
+        .with_context(|| format!("Open saved reply {}", path.display()))?;
+    let mut comparison = compare(left, right);
+    let reply = match source {
+        ReplyFile::Raw(snapshot) => {
+            ReplyComparison::from_raw_snapshot(left, right, path, &snapshot)
+        }
+        ReplyFile::Named(snapshot) => snapshot
+            .validate()
+            .and_then(|()| ReplyComparison::from_snapshot(left, right, path, &snapshot, false)),
+    };
+    comparison.reply = Some(reply.with_context(|| format!("Open saved reply {}", path.display()))?);
+    Ok(comparison)
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ReplyFile {
+    Raw(Box<RawIsduSnapshot>),
+    Named(Box<Snapshot>),
 }
 
 /// A validated snapshot that can supply both the recorded reply and its original catalog.
@@ -139,22 +162,14 @@ impl SavedReply {
         &'a self,
         candidate: &'a Profile,
     ) -> anyhow::Result<Comparison<'a>> {
-        self.compare(&self.snapshot.profile, candidate, true)
-    }
-
-    fn compare<'a>(
-        &self,
-        left: &'a Profile,
-        right: &'a Profile,
-        baseline_uses_embedded_profile: bool,
-    ) -> anyhow::Result<Comparison<'a>> {
-        let mut comparison = compare(left, right);
+        let left = &self.snapshot.profile;
+        let mut comparison = compare(left, candidate);
         comparison.reply = Some(ReplyComparison::from_snapshot(
             left,
-            right,
+            candidate,
             &self.path,
             &self.snapshot,
-            baseline_uses_embedded_profile,
+            true,
         )?);
         Ok(comparison)
     }

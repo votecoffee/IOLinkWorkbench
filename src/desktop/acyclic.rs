@@ -618,7 +618,7 @@ impl App {
                         ParameterReplyMode::Snapshot => super::path_entry(
                             ui,
                             &mut self.acyclic.parameter_catalog_snapshot,
-                            "Saved parameter snapshot JSON path",
+                            "Saved raw ISDU or named parameter snapshot JSON path",
                         ),
                     }
                 });

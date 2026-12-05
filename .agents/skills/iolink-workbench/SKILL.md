@@ -64,6 +64,7 @@ For GUI navigation, read `docs/GUI_WORKFLOW.md`. Device, Inputs, Logging, Mappin
 - For parameters, `parameters`, `defaults` and `decode-parameter` are offline. Explicit `read-parameter --snapshot`, `read-diagnostics` and `isdu` use independent acyclic clients. `review-parameter` reopens embedded context offline. `compare-parameters LEFT RIGHT` and Offline → Parameter snapshot → Compare two snapshots compare exact bytes and preserve each read's context for a shared ISDU address. A declared default is not a device value or a write instruction.
 - Save one documented raw address with `isdu PROFILE INDEX [SUBINDEX] --snapshot FILE` or **Parameters → Raw ISDU → Save a raw ISDU snapshot**. Open it offline with `review-isdu FILE` or **Offline → Parameter snapshot → Raw ISDU snapshot**. Review the recorded bytes or failure and any accepted connection observation. The embedded catalog can supply an interpretation when available.
 - To apply a newly imported IODD to a saved raw reply, choose **Decode with another profile** in the raw snapshot panel or use `review-isdu FILE --profile PROFILE`. Review the selected interpretation and identity check together with the original read. Missing or conflicting evidence remains visible.
+- To compare two catalog interpretations of a saved raw ISDU or named parameter reply, choose **Saved snapshot** in **Compare saved parameter catalogs** or pass `--reply-snapshot FILE` to `compare-parameter-catalogs LEFT RIGHT`. The report retains the recorded address and both profiles’ identity checks.
 
 ## Non-obvious constraints
 
