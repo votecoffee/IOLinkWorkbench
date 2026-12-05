@@ -46,6 +46,10 @@ impl SavedRead {
             (self.index, self.subindex) == (index, 0),
             "expected diagnostic query {index}:0"
         );
+        self.checked_payload(profile)
+    }
+
+    pub(super) fn checked_payload(&self, profile: &Profile) -> Result<Option<Vec<u8>>> {
         snapshot_file::check_utc(&self.host_read_utc)?;
         if let Some(observation) = &self.observation {
             observation.validate_for(profile)?;
@@ -66,7 +70,7 @@ impl SavedRead {
             (Some(raw_hex), None) => {
                 ensure!(
                     self.observation.is_some(),
-                    "diagnostic bytes require a connection observation"
+                    "saved reply bytes require a connection observation"
                 );
                 // A successful query can return an empty value. Retain it for length review.
                 let bytes = if raw_hex.is_empty() {
@@ -76,12 +80,12 @@ impl SavedRead {
                 };
                 ensure!(
                     decode::hex(&bytes) == *raw_hex,
-                    "diagnostic bytes must be canonical uppercase hex"
+                    "saved reply bytes must be canonical uppercase hex"
                 );
                 Ok(Some(bytes))
             }
             (None, Some(error)) if !error.trim().is_empty() => Ok(None),
-            _ => bail!("each diagnostic query requires either raw bytes or a read error"),
+            _ => bail!("each saved query requires either raw bytes or a read error"),
         }
     }
 }

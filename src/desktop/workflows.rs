@@ -603,6 +603,37 @@ impl App {
             }
         });
         self.acyclic_result(ui, acyclic::Kind::Raw);
+        ui.collapsing("Save a raw ISDU snapshot", |ui| {
+            ui.add_enabled_ui(available, |ui| {
+                super::path_entry(
+                    ui,
+                    &mut self.acyclic.raw_isdu_save,
+                    "New raw ISDU snapshot JSON path",
+                );
+            });
+            let path = self.acyclic.raw_isdu_save.trim();
+            if ui
+                .add_enabled(
+                    available && !path.is_empty(),
+                    egui::Button::new("Read and save raw ISDU"),
+                )
+                .clicked()
+            {
+                let (profile, index, subindex) =
+                    (self.profile.clone(), self.isdu_index, self.isdu_subindex);
+                let path = std::path::PathBuf::from(path);
+                self.start_acyclic(acyclic::Query::Raw(index, subindex), move || {
+                    let snapshot = iolink_workbench::diagnostics::RawIsduSnapshot::read_and_save(
+                        &profile, index, subindex, &path,
+                    )?;
+                    Ok(format!(
+                        "{}\n\nSaved raw ISDU snapshot {}",
+                        snapshot.review()?.text(),
+                        path.display()
+                    ))
+                });
+            }
+        });
         ui.separator();
         let expected = self.profile.expected_identity.product_id.as_ref();
         if ui

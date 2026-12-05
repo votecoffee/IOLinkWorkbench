@@ -97,6 +97,7 @@ pub(super) enum Kind {
     ProcessReadback,
     SavedProcessReadback,
     CompareMappings,
+    SavedRawIsdu,
     CompareParameterCatalogs,
 }
 
@@ -139,6 +140,7 @@ pub(super) enum Query {
         subindex: u8,
     },
     Raw(u16, u8),
+    SavedRawIsdu(PathBuf),
     ProductId(String),
     Events,
     LayoutCondition(layout_condition::Plan),
@@ -171,6 +173,7 @@ impl Query {
         match self {
             Self::Named { .. } => Kind::Named,
             Self::Raw(..) => Kind::Raw,
+            Self::SavedRawIsdu(_) => Kind::SavedRawIsdu,
             Self::ProductId(_) => Kind::ProductId,
             Self::Events => Kind::Events,
             Self::LayoutCondition(_) => Kind::LayoutCondition,
@@ -207,6 +210,7 @@ impl Query {
                 subindex,
             } => format!("{id} · index {index}:{subindex}"),
             Self::Raw(index, subindex) => format!("Raw ISDU · index {index}:{subindex}"),
+            Self::SavedRawIsdu(path) => format!("Saved raw ISDU · {}", path.display()),
             Self::ProductId(expected) => {
                 format!("Product ID check · index 19:0 · expected {expected}")
             }
@@ -406,6 +410,8 @@ pub(super) struct Reads {
     master_save_path: String,
     master_review_path: String,
     master_compare_path: String,
+    pub(super) raw_isdu_save: String,
+    raw_isdu_open: String,
 }
 
 impl Reads {
@@ -440,6 +446,7 @@ impl Reads {
         let saved_readback = self.latest[Kind::SavedProcessReadback as usize].take();
         let saved_mappings = self.latest[Kind::CompareMappings as usize].take();
         let parameter_catalogs = self.latest[Kind::CompareParameterCatalogs as usize].take();
+        let saved_raw_isdu = self.latest[Kind::SavedRawIsdu as usize].take();
         self.latest = Default::default();
         self.latest[Kind::SavedMasterInspection as usize] = saved_master;
         self.latest[Kind::SavedDeviceProfile as usize] = saved_profile;
@@ -449,6 +456,7 @@ impl Reads {
         self.latest[Kind::SavedProcessReadback as usize] = saved_readback;
         self.latest[Kind::CompareMappings as usize] = saved_mappings;
         self.latest[Kind::CompareParameterCatalogs as usize] = parameter_catalogs;
+        self.latest[Kind::SavedRawIsdu as usize] = saved_raw_isdu;
     }
 
     pub fn clear_named(&mut self, id: &str) {
@@ -485,6 +493,36 @@ fn saved_master_text(snapshot: &MasterInspectionSnapshot) -> String {
 }
 
 impl App {
+    pub(super) fn saved_raw_isdu_panel(&mut self, ui: &mut Ui) {
+        egui::CollapsingHeader::new("Raw ISDU snapshot")
+            .default_open(self.acyclic.latest(Kind::SavedRawIsdu).is_some())
+            .show(ui, |ui| {
+                let available = self.acyclic_job_block_reason().is_none();
+                ui.add_enabled_ui(available, |ui| {
+                    super::path_entry(
+                        ui,
+                        &mut self.acyclic.raw_isdu_open,
+                        "Raw ISDU snapshot JSON path",
+                    );
+                });
+                let path = self.acyclic.raw_isdu_open.trim();
+                if ui
+                    .add_enabled(
+                        available && !path.is_empty(),
+                        egui::Button::new("Open raw ISDU snapshot"),
+                    )
+                    .clicked()
+                {
+                    let path = PathBuf::from(path);
+                    self.start_acyclic(Query::SavedRawIsdu(path.clone()), move || {
+                        let snapshot = diagnostics::RawIsduSnapshot::load(&path)?;
+                        Ok(snapshot.review()?.text())
+                    });
+                }
+                self.acyclic_result(ui, Kind::SavedRawIsdu);
+            });
+    }
+
     pub(super) fn saved_parameter_catalog_panel(&mut self, ui: &mut Ui) {
         ui.collapsing("Compare saved parameter catalogs", |ui| {
             let available = self.acyclic_job_block_reason().is_none();

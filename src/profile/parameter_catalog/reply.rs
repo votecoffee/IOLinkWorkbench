@@ -76,7 +76,7 @@ pub struct MemberDifference {
 }
 
 impl<'a> Side<'a> {
-    fn decode(profile: &'a Profile, index: u16, subindex: u8, bytes: &[u8]) -> Self {
+    pub(crate) fn decode(profile: &'a Profile, index: u16, subindex: u8, bytes: &[u8]) -> Self {
         match target(profile, index, subindex) {
             Ok((parent, target)) => Self {
                 declaration: Some(Declaration {
@@ -104,7 +104,7 @@ impl<'a> Side<'a> {
             .is_some_and(|decoded| !decoded.needs_review())
     }
 
-    fn write_summary(&self, text: &mut String, label: &str) {
+    pub(crate) fn write_summary(&self, text: &mut String, label: &str) {
         if let Some(error) = &self.resolution_error {
             let _ = write!(text, "\n{label} · {error}");
         }

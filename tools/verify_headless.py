@@ -366,6 +366,7 @@ def parallel_parameter_read(cli, fixture, output, *, query="parameter", layout_f
     snapshot_path = output.with_suffix(".json")
     routes = {
         "parameter": (64, ["read-parameter", fixture, "V_SIM_Threshold", "--snapshot", snapshot_path]),
+        "raw_isdu": (66, ["isdu", fixture, 66, 1, "--snapshot", snapshot_path]),
         "layout": (64, ["check-layout", layout_fixture, "--read"]),
         "diagnostics": (37, ["read-diagnostics", fixture]),
         "device_profile": (14, ["read-device-profile", fixture, "--snapshot", snapshot_path]),
@@ -408,6 +409,9 @@ def parallel_parameter_read(cli, fixture, output, *, query="parameter", layout_f
             assert observed["outcome"] == "matched" and observed["reading"]["raw_value"] == "1"
         elif query == "diagnostics":
             assert tomllib.loads(stdout)["detailed_status"]["events"][0]["code"] == 36350
+        elif query == "raw_isdu":
+            assert tomllib.loads(stdout)["read"]["raw_hex"] == "FFEC"
+            assert json.loads(snapshot_path.read_bytes())["read"]["subindex"] == 1
         elif query == "device_profile":
             assert tomllib.loads(stdout)["input_descriptor"]["status"] == "match"
             assert len(json.loads(snapshot_path.read_bytes())["reads"]) == 3
@@ -2089,8 +2093,85 @@ def verify_diagnostic_profile(cli, profile, snapshot, malformed, output):
     print("PASS: offline revised IODD diagnostic snapshot comparison")
 
 
+def verify_raw_isdu_snapshots(cli, profile, output, loopback=False):
+    output.mkdir()
+    original_profile = profile.read_bytes()
+    path = output / "raw-66-1.json"
+    before_reads = Gateway.isdu_reads
+    saved_report = tomllib.loads(run(cli, "isdu", profile, 66, 1, "--snapshot", path))
+    assert Gateway.isdu_reads == before_reads + (1 if loopback else 0)
+    original = path.read_bytes()
+    document = json.loads(original)
+    assert document["kind"] == "raw_isdu" and document["format_version"] == 1
+    read = saved_report["read"]
+    assert (read["index"], read["subindex"], read["raw_hex"]) == (66, 1, "FFEC")
+    assert read["host_read_utc"] == document["read"]["host_read_utc"]
+    assert read["read_duration_us"] == document["read"]["read_duration_us"]
+    assert read["observation"]["identity"]["device_id"] == 1
+    assert saved_report["interpretation"]["decoded"]["raw_value"] == "-20"
+    before = Gateway.requests
+    assert tomllib.loads(run(cli, "review-isdu", path)) == saved_report
+    run(cli, "isdu", profile, 66, 1, "--snapshot", path, expected=1)
+    assert not run(cli, "review-parameter", path, expected=1)
+
+    offline = output / "offline.json"
+    document["profile"]["connection"]["endpoint"] = "http://127.0.0.1:1"
+    document["profile"]["iodd"]["source"] = "Z:/missing/vendor.zip"
+    offline.write_text(json.dumps(document), encoding="utf-8")
+    assert tomllib.loads(run(cli, "review-isdu", offline)) == saved_report
+    corrupt = output / "corrupt.json"
+    for name, value in [("raw_hex", "ffec"), ("read_error", "contradicts reply"), ("observation", None)]:
+        corrupt.write_text(json.dumps({**document, "read": {**document["read"], name: value}}), encoding="utf-8")
+        assert not run(cli, "review-isdu", corrupt, expected=1)
+    corrupt.write_text(json.dumps({**document, "kind": "device_error_count"}), encoding="utf-8")
+    assert not run(cli, "review-isdu", corrupt, expected=1)
+    assert Gateway.requests == before and path.read_bytes() == original and profile.read_bytes() == original_profile
+
+    if loopback:
+        failed = output / "failed-read.json"
+        Gateway.fail_profile_index = 66
+        try:
+            failure = tomllib.loads(run(cli, "isdu", profile, 66, 1, "--snapshot", failed, expected=1))
+        finally:
+            Gateway.fail_profile_index = None
+        assert failure["read"]["read_error"] and failure["read"]["observation"]["port"] == 1
+        assert "raw_hex" not in failure["read"] and "interpretation" not in failure
+        empty = output / "empty-reply.json"
+        Gateway.detailed_payload = ""
+        try:
+            empty_report = tomllib.loads(run(cli, "isdu", profile, 37, "--snapshot", empty))
+        finally:
+            Gateway.detailed_payload = "E48DFE000000"
+        assert empty_report["read"]["raw_hex"] == "" and empty_report["utf8"] == ""
+        before = Gateway.requests
+        assert tomllib.loads(run(cli, "review-isdu", failed, expected=1)) == failure
+        assert tomllib.loads(run(cli, "review-isdu", empty)) == empty_report
+        assert Gateway.requests == before
+    else:
+        plain = ROOT / "samples/simulator.toml"
+        plain_snapshot = output / "no-iodd.json"
+        plain_report = tomllib.loads(run(cli, "isdu", plain, 19, "--snapshot", plain_snapshot))
+        assert plain_report["utf8"] == "SIM-SENSOR" and "interpretation" not in plain_report
+        assert tomllib.loads(run(cli, "isdu", plain, 19)) == {
+            "hex": plain_report["read"]["raw_hex"], "utf8": plain_report["utf8"],
+        }
+
+    mismatch = output / "identity-mismatch.toml"
+    run(cli, "set-identity", profile, mismatch, "--device-id", 999)
+    rejected = output / "failed-connection.json"
+    before_reads = Gateway.isdu_reads
+    failure = tomllib.loads(run(cli, "isdu", mismatch, 66, 1, "--snapshot", rejected, expected=1))
+    assert Gateway.isdu_reads == before_reads
+    assert "identity mismatch" in failure["read"]["read_error"] and "observation" not in failure["read"]
+    before = Gateway.requests
+    assert tomllib.loads(run(cli, "review-isdu", rejected, expected=1)) == failure
+    assert Gateway.requests == before
+    print("PASS: saved raw ISDU replies and failures")
+
+
 def verify_parameter_snapshots(cli, profile, output, loopback=False):
     output.mkdir()
+    verify_raw_isdu_snapshots(cli, profile, output / "raw-isdu", loopback)
     original = profile.read_bytes()
     preferred = output / "preferred.toml"
     run(cli, "select-display", profile, "V_SIM_Threshold", preferred, "--display", "M_SIM_Threshold/2")
@@ -5344,6 +5425,7 @@ kind = "bool"
             verify_display_preferences(cli, format_fixture, scratch / "ifm-display-preferences")
             verify_parameter_snapshots(cli, format_fixture, scratch / "ifm-parameter-snapshots", loopback=True)
             parallel_parameter_read(cli, parameter_fixture, scratch / "ifm-parallel-parameter")
+            parallel_parameter_read(cli, parameter_fixture, scratch / "ifm-parallel-raw-isdu", query="raw_isdu")
             parallel_parameter_read(cli, parameter_fixture, scratch / "ifm-parallel-diagnostics", query="diagnostics")
             verify_layout_condition_reads(cli, layout_profile, parameter_fixture, endpoint,
                                           scratch / "ifm-layout-condition")

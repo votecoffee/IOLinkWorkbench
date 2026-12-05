@@ -11,6 +11,7 @@ use std::{
 };
 
 mod reply;
+pub(crate) use reply::Side as RecordedInterpretation;
 pub use reply::{ReplyComparison, ReplyRequest};
 
 #[derive(Serialize)]

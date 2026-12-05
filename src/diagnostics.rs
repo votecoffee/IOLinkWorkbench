@@ -24,6 +24,7 @@ mod process_readback;
 mod process_readback_comparison;
 mod process_readback_profile;
 mod profile_characteristic;
+mod raw_isdu;
 mod snapshot;
 mod snapshot_profile;
 pub use crate::snapshot_file::check_destination;
@@ -74,6 +75,7 @@ pub use profile_characteristic::{
     ProfileCharacteristic, ProfileCharacteristicStatus, ProfileIdComparison,
     decode_profile_characteristic,
 };
+pub use raw_isdu::{RawIsduReview, RawIsduSnapshot};
 pub use snapshot::{Review, SavedRead, Snapshot, read_snapshot};
 pub use snapshot_profile::{DiagnosticProfileComparison, compare_diagnostics_profile};
 
@@ -290,8 +292,12 @@ pub struct Observation {
 }
 
 fn observe(profile: &Profile, index: u16) -> Observation {
+    observe_at(profile, index, 0)
+}
+
+fn observe_at(profile: &Profile, index: u16, subindex: u8) -> Observation {
     let start = Instant::now();
-    let (status, reply) = match transport::read_isdu_attempt(profile, index, 0) {
+    let (status, reply) = match transport::read_isdu_attempt(profile, index, subindex) {
         Ok((status, reply)) => (Some(status), reply),
         Err(error) => (None, Err(error)),
     };
@@ -301,7 +307,7 @@ fn observe(profile: &Profile, index: u16) -> Observation {
     };
     Observation {
         index,
-        subindex: 0,
+        subindex,
         host_read_utc: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         read_duration_us: start.elapsed().as_micros().try_into().unwrap_or(u64::MAX),
         status,

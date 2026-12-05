@@ -2,6 +2,8 @@
 
 ## Windows preview
 
+- Save a raw ISDU reply or failure at a chosen index and subindex. Review the bytes and connection evidence offline, with typed interpretation from the embedded catalog when available.
+
 - Check a profile’s selected port against a saved ifm master inspection. Review route, firmware, mode, connected identity, and the recorded port settings offline.
 
 - Replay a saved Detailed Device Status reply under a revised IODD profile. Compare event interpretations by slot, retain both decodes, and check revised identity pins against the recorded reads.

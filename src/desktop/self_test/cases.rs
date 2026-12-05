@@ -257,6 +257,7 @@ pub(super) fn render(
                 "offline-process-descriptor",
                 "offline-descriptor-plan",
                 "offline-snapshot",
+                "offline-raw-isdu-snapshot",
                 "offline-events",
                 "offline-error-count",
                 "offline-master-snapshot",
@@ -698,6 +699,19 @@ pub(super) fn render(
                         app.tab = Tab::Offline;
                         app.workspace.offline = OfflinePage::Snapshot;
                     }
+                    "offline-raw-isdu-snapshot" => {
+                        app.tab = Tab::Offline;
+                        app.workspace.offline = OfflinePage::Snapshot;
+                        app.acyclic.store_result(
+                            Query::SavedRawIsdu(".local/synthetic-raw-isdu.json".into()),
+                            Ok(Output {
+                                text: "Saved ISDU reply · 66:1 · Synthetic bench\nRaw reply · FFEC"
+                                    .into(),
+                                port_configuration: None,
+                                comparison_sources: None,
+                            }),
+                        );
+                    }
                     "offline-error-count" => {
                         app.tab = Tab::Offline;
                         app.workspace.offline = OfflinePage::Events;
@@ -973,6 +987,9 @@ pub(super) fn render(
                 "acyclic-profile" => Some("Acyclic IODD layout"),
                 "offline-master-snapshot" => {
                     Some("Saved profile Synthetic bench · Endpoint http://127.0.0.1:1")
+                }
+                "offline-raw-isdu-snapshot" => {
+                    Some("Saved ISDU reply · 66:1 · Synthetic bench\nRaw reply · FFEC")
                 }
                 "offline-master-comparison" => Some("Right recorded master supply"),
                 "offline-master-port-check" => Some(
@@ -1742,7 +1759,7 @@ mod tests {
     #[test]
     fn all_built_in_views_render_without_input_or_profile_changes() -> Result<()> {
         let cases = render(&Context::default(), |_, _, _| Ok(()))?;
-        assert_eq!(cases.len(), 143);
+        assert_eq!(cases.len(), 144);
         assert!(
             cases
                 .iter()

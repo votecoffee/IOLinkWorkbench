@@ -334,6 +334,19 @@ If the selected IODD input layout has a paired output declaration, the applied p
 
 An explicit parameter or diagnostic read uses its own client, apart from the cyclic loop. Save named reads with `read-parameter --snapshot` and use `compare-parameters LEFT.json RIGHT.json` to compare exact bytes and both connection observations offline. The reads must share an ISDU address. Measure gateway-side contention on hardware. For authorized one-shot AL1350 mode, parameter, SystemCommand and process output writes, use [Device → Writes or the CLI preview](WRITES.md).
 
+### Save a raw ISDU reply
+
+In **Parameters → Raw ISDU**, enter the documented index and subindex. Expand **Save a raw ISDU snapshot**, choose a new JSON path in an existing folder, and select **Read and save raw ISDU**. Reopen the result in **Offline → Parameter snapshot → Raw ISDU snapshot**.
+
+```powershell
+.\iolink-cli.exe isdu bench.toml 66 1 --snapshot .\.local\isdu-66-1.json
+.\iolink-cli.exe review-isdu .\.local\isdu-66-1.json
+```
+
+Each file records one read attempt, including exact bytes or the read error, host UTC and duration, the saved profile, and any accepted connection observation. A connection failure before that observation leaves it unavailable. A failed ISDU request can retain the preceding observation. The CLI exits 1 for either saved failure and prints the retained evidence. Zero-byte replies retain their exact length. An available embedded declaration supplies an offline interpretation of the selected address and any decoding warnings. Without a declaration, the bytes remain available for review.
+
+Review uses the snapshot alone. Raw ISDU snapshots use UTF-8 JSON format 1 and require Workbench 0.139.0 or later. The raw command without **--snapshot** still prints hex and optional UTF-8. The snapshot workflow rejects an existing destination before connecting and publishes a new file without overwriting other data. Open these files with `review-isdu`.
+
 ### Compare saved parameter catalogs
 
 Open **Offline → Parameter bytes → Compare saved parameter catalogs** and select two saved TOML profiles. The report pairs declarations by ISDU index and record members by subindex. It shows added and removed entries, changed properties such as access and defaults, and exact definitions for the affected addresses. Array length and access changes appear at the parent index. Changes to the shared element definition appear once for the array.

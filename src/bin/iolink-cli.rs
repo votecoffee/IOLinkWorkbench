@@ -419,7 +419,12 @@ enum Command {
         index: u16,
         #[arg(default_value_t = 0)]
         subindex: u8,
+        /// Save the reply or failure and recorded connection context to a new JSON file.
+        #[arg(long)]
+        snapshot: Option<PathBuf>,
     },
+    /// Review a saved raw ISDU reply or error offline.
+    ReviewIsdu { snapshot: PathBuf },
     /// Capture explicitly profiled ports of the same master concurrently, up to its port limit.
     CapturePorts {
         output: PathBuf,
@@ -1472,8 +1477,21 @@ fn main() -> Result<()> {
             profile,
             index,
             subindex,
+            snapshot,
         } => {
-            let bytes = transport::read_isdu(&Profile::load(&profile)?, index, subindex)?;
+            let profile = Profile::load(&profile)?;
+            if let Some(path) = snapshot {
+                let snapshot =
+                    diagnostics::RawIsduSnapshot::read_and_save(&profile, index, subindex, &path)?;
+                let review = snapshot.review()?;
+                print!("{}", toml::to_string_pretty(&review)?);
+                ensure!(
+                    review.ok(),
+                    "ISDU read failed; the recorded outcome was saved"
+                );
+                return Ok(());
+            }
+            let bytes = transport::read_isdu(&profile, index, subindex)?;
             #[derive(serde::Serialize)]
             struct RawReply<'a> {
                 hex: String,
@@ -1484,6 +1502,15 @@ fn main() -> Result<()> {
                 utf8: std::str::from_utf8(&bytes).ok(),
             };
             print!("{}", toml::to_string_pretty(&reply)?);
+        }
+        Command::ReviewIsdu { snapshot } => {
+            let snapshot = diagnostics::RawIsduSnapshot::load(&snapshot)?;
+            let review = snapshot.review()?;
+            print!("{}", toml::to_string_pretty(&review)?);
+            ensure!(
+                review.ok(),
+                "the saved ISDU query failed; see the recorded outcome above"
+            );
         }
         Command::CapturePorts {
             output,

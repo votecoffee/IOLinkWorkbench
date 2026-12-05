@@ -459,7 +459,10 @@ impl App {
                 }
                 self.saved_parameter_catalog_panel(ui);
             }
-            OfflinePage::Snapshot => self.saved_parameter.show(ui),
+            OfflinePage::Snapshot => {
+                self.saved_parameter.show(ui);
+                self.saved_raw_isdu_panel(ui);
+            }
             OfflinePage::Events => self.offline_diagnostics.show(ui, &self.profile),
             OfflinePage::DiagnosticSnapshots => {
                 self.saved_master_panel(ui);
