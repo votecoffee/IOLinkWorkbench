@@ -406,6 +406,8 @@ enum Command {
     ReviewMaster { snapshot: PathBuf },
     /// Compare two saved ifm master inspections offline.
     CompareMaster { left: PathBuf, right: PathBuf },
+    /// Check a profile's route and selected port against a saved ifm master inspection.
+    ReviewMasterPort { snapshot: PathBuf, profile: PathBuf },
     /// Read status for explicitly profiled ports of the same master, up to its port limit.
     StatusPorts {
         #[arg(required = true, num_args = 1..=iolink_workbench::profile::MAX_PORTS)]
@@ -1442,6 +1444,16 @@ fn main() -> Result<()> {
             ensure!(
                 comparison.observations.is_some(),
                 "master comparison needs review; see the report above"
+            );
+        }
+        Command::ReviewMasterPort { snapshot, profile } => {
+            let snapshot = transport::MasterInspectionSnapshot::load(&snapshot)?;
+            let profile = Profile::load(&profile)?;
+            let report = transport::review_master_port(&snapshot, &profile)?;
+            print!("{}", toml::to_string_pretty(&report)?);
+            ensure!(
+                report.ok(),
+                "recorded port evidence needs review; retained results are printed above"
             );
         }
         Command::StatusPorts { profiles } => {

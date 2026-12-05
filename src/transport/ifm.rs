@@ -246,14 +246,22 @@ pub(super) fn check_route(settings: &Connection) -> Result<()> {
 }
 
 fn number(value: &Value) -> Option<u64> {
-    value.as_u64().or_else(|| {
-        let s = value.as_str()?;
-        if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
-            u64::from_str_radix(hex, 16).ok()
-        } else {
-            s.parse().ok()
-        }
-    })
+    value
+        .as_u64()
+        .or_else(|| value.as_str().and_then(number_text))
+}
+
+fn number_text(text: &str) -> Option<u64> {
+    if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        text.parse().ok()
+    }
+}
+
+fn port_mode_matches(mode: &str, pin: Option<u8>) -> bool {
+    mode.eq_ignore_ascii_case("io-link")
+        || pin.is_some_and(|code| number_text(mode) == Some(u64::from(code)))
 }
 
 fn label(value: &Value) -> Option<String> {
@@ -300,15 +308,8 @@ impl InputTransport for Client {
         let mode = get(&mode_path);
         let port_mode =
             label(mode).with_context(|| format!("{} port mode unavailable", self.model))?;
-        let text_matches = mode
-            .as_str()
-            .is_some_and(|mode| mode.eq_ignore_ascii_case("io-link"));
-        let numeric_matches = self
-            .settings
-            .ifm_mode
-            .is_some_and(|code| number(mode) == Some(u64::from(code)));
         ensure!(
-            text_matches || numeric_matches,
+            port_mode_matches(&port_mode, self.settings.ifm_mode),
             "port {} reports mode {port_mode}; verify the existing IO-Link mode and set ifm_mode if numeric",
             self.settings.port
         );

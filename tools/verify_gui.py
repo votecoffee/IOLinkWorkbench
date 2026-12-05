@@ -70,7 +70,8 @@ def verify(gui, output):
     expected.update((name, "Inputs") for name in OBSERVATIONS)
     expected.add(("observation-copied-snapshot", "Process bytes"))
     expected.add(("time", "writes-time-review"))
-    assert len(cases) == len(expected) == 142 and {(case["profile"], case["tab"]) for case in cases} == expected
+    expected.add(("formats", "offline-master-port-check"))
+    assert len(cases) == len(expected) == 143 and {(case["profile"], case["tab"]) for case in cases} == expected
     for case in cases:
         assert case["passes"] == 2 and case["shapes"] > 0 and case["meshes"] > 0 and case["triangles"] > 0
         assert (case["width"], case["height"]) == (1130, 790)

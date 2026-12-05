@@ -402,6 +402,18 @@ Expand **Compare two master snapshots** in **Master inspection snapshots** to se
 
 Per-port and supply differences require complete inspections, matching configured routes, matching recorded master serial and firmware, and no conflicting observed hardware revision. Missing readings and changes in returned service codes remain visible. Converted cycle values are compared only with matching saved cycle units. If the master context prevents comparison, the CLI still prints both snapshots and returns exit 1. Review and comparison use only the supplied files.
 
+### Check a profile against a saved port
+
+Apply the profile you want to check. In **Offline → Diagnostic snapshots → Master inspection snapshots**, enter the saved master JSON path and choose **Check current profile’s port**.
+
+```powershell
+.\iolink-cli.exe review-master-port .\.local\master.json .\.local\bench.toml
+```
+
+Workbench compares gateway and normalized HTTP origin before selecting the profile’s port. It checks the recorded model, any firmware pin, the mode, and the connected device IDs and optional identity pins. A numeric mode needs the operator-confirmed mode code in the profile. Zero or missing Vendor and Device IDs leave those checks unavailable. The check uses the hostname or address saved in each file and makes no DNS or gateway queries.
+
+The report keeps the recorded cycle, COM speed, and port evidence. **Port configuration** shows the recorded cycle preset, validation IDs, and raw validation/Data Storage mode separately from the connected identity. The CLI prints the original inspection, check outcomes, and any matching port observation. Exit 1 identifies conflicting or unavailable required evidence. A successful check applies to the saved observation and leaves current device state and process-data validity unverified.
+
 ### Compare diagnostic snapshots
 
 ```powershell

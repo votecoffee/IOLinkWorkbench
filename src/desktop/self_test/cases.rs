@@ -261,6 +261,7 @@ pub(super) fn render(
                 "offline-error-count",
                 "offline-master-snapshot",
                 "offline-master-comparison",
+                "offline-master-port-check",
                 "offline-diagnostic-snapshot",
                 "offline-diagnostic-comparison",
                 "offline-diagnostic-profile-preview",
@@ -738,6 +739,18 @@ pub(super) fn render(
                             }),
                         );
                     }
+                    "offline-master-port-check" => {
+                        app.tab = Tab::Offline;
+                        app.workspace.offline = OfflinePage::DiagnosticSnapshots;
+                        app.acyclic.store_result(
+                            Query::ReviewMasterPort(".local/synthetic-master.json".into(), "Synthetic bench".into(), 8),
+                            Ok(Output {
+                                text: "Recorded port check · Synthetic bench · port 8\nConnected Vendor ID · Match · expected 65535 · recorded 65535".into(),
+                                port_configuration: Some("Port 8 · Cycle preset automatic".into()),
+                                comparison_sources: None,
+                            }),
+                        );
+                    }
                     "offline-diagnostic-snapshot" | "offline-diagnostic-comparison" => {
                         app.tab = Tab::Offline;
                         app.workspace.offline = OfflinePage::DiagnosticSnapshots;
@@ -962,6 +975,9 @@ pub(super) fn render(
                     Some("Saved profile Synthetic bench · Endpoint http://127.0.0.1:1")
                 }
                 "offline-master-comparison" => Some("Right recorded master supply"),
+                "offline-master-port-check" => Some(
+                    "Recorded port check · Synthetic bench · port 8\nConnected Vendor ID · Match · expected 65535 · recorded 65535",
+                ),
                 "offline-diagnostic-snapshot" => Some("37:0 · synthetic fixture reply unavailable"),
                 "offline-diagnostic-comparison" => Some("Wire slot positions"),
                 "offline-diagnostic-profile-preview" => Some("Revised event interpretation"),
@@ -1028,6 +1044,13 @@ pub(super) fn render(
                             "Synthetic range warning (Warning) → Revised range warning (Warning)"
                         )),
                         "revised event interpretation is missing"
+                    );
+                }
+                if label == "offline-master-port-check" {
+                    ensure!(
+                        texts.contains(&"Check current profile’s port")
+                            && texts.contains(&"Port configuration"),
+                        "saved port check controls are missing"
                     );
                 }
             }
@@ -1719,7 +1742,7 @@ mod tests {
     #[test]
     fn all_built_in_views_render_without_input_or_profile_changes() -> Result<()> {
         let cases = render(&Context::default(), |_, _, _| Ok(()))?;
-        assert_eq!(cases.len(), 142);
+        assert_eq!(cases.len(), 143);
         assert!(
             cases
                 .iter()

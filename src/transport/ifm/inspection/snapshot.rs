@@ -51,7 +51,7 @@ impl MasterInspectionSnapshot {
         Ok(snapshot)
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         ensure!(
             self.format_version == FORMAT_VERSION,
             "unsupported master inspection snapshot version"

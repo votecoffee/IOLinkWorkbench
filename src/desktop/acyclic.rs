@@ -5,7 +5,7 @@ use iolink_workbench::diagnostics;
 use iolink_workbench::profile::{Profile, input_mapping, parameter_catalog};
 use iolink_workbench::transport::{
     MasterInspection, MasterInspectionComparison, MasterInspectionSnapshot, inspect_master,
-    layout_condition,
+    layout_condition, review_master_port,
 };
 use std::path::PathBuf;
 
@@ -145,6 +145,7 @@ pub(super) enum Query {
     MasterInspection,
     SavedMasterInspection(PathBuf),
     CompareMasterSnapshots(PathBuf, PathBuf),
+    ReviewMasterPort(PathBuf, String, u8),
     DeviceProfile,
     SavedDeviceProfile(PathBuf),
     CompareDeviceProfiles(PathBuf, PathBuf),
@@ -192,9 +193,9 @@ impl Query {
             Self::SavedDeviceProfile(_) | Self::CompareDeviceProfiles(..) => {
                 Kind::SavedDeviceProfile
             }
-            Self::SavedMasterInspection(_) | Self::CompareMasterSnapshots(..) => {
-                Kind::SavedMasterInspection
-            }
+            Self::SavedMasterInspection(_)
+            | Self::CompareMasterSnapshots(..)
+            | Self::ReviewMasterPort(..) => Kind::SavedMasterInspection,
         }
     }
 
@@ -280,6 +281,12 @@ impl Query {
                     "Master snapshots · {} → {}",
                     left.display(),
                     right.display()
+                )
+            }
+            Self::ReviewMasterPort(path, name, port) => {
+                format!(
+                    "Saved port check · {name} · port {port} · {}",
+                    path.display()
                 )
             }
         }
@@ -767,23 +774,30 @@ impl App {
                     egui::TextEdit::singleline(&mut self.acyclic.master_review_path)
                         .hint_text("Saved master snapshot JSON path"),
                 );
-                let path = self.acyclic.master_review_path.trim();
-                if ui
-                    .add_enabled(
-                        available && !path.is_empty(),
-                        egui::Button::new("Open master snapshot"),
-                    )
-                    .clicked()
-                {
-                    let path = PathBuf::from(path);
-                    self.start_acyclic_output(
-                        Query::SavedMasterInspection(path.clone()),
-                        move || {
-                            let snapshot = MasterInspectionSnapshot::load(&path)?;
-                            Ok(saved_master_output(&snapshot))
-                        },
-                    );
-                }
+                ui.horizontal_wrapped(|ui| {
+                    let path = self.acyclic.master_review_path.trim();
+                    let available = available && !path.is_empty();
+                    let open = ui
+                        .add_enabled(available, egui::Button::new("Open master snapshot"))
+                        .clicked();
+                    let check = ui
+                        .add_enabled(available, egui::Button::new("Check current profile’s port"))
+                        .clicked();
+                    if open || check {
+                        let path = PathBuf::from(path);
+                        if check {
+                            self.start_saved_master_port_review(path);
+                        } else {
+                            self.start_acyclic_output(
+                                Query::SavedMasterInspection(path.clone()),
+                                move || {
+                                    let snapshot = MasterInspectionSnapshot::load(&path)?;
+                                    Ok(saved_master_output(&snapshot))
+                                },
+                            );
+                        }
+                    }
+                });
                 ui.collapsing("Compare two master snapshots", |ui| {
                     ui.add_enabled(
                         available,
@@ -818,6 +832,21 @@ impl App {
                 });
                 self.acyclic_result(ui, Kind::SavedMasterInspection);
             });
+    }
+
+    fn start_saved_master_port_review(&mut self, path: PathBuf) {
+        let profile = self.profile.clone();
+        let query =
+            Query::ReviewMasterPort(path.clone(), profile.name.clone(), profile.connection.port);
+        self.start_acyclic_output(query, move || {
+            let snapshot = MasterInspectionSnapshot::load(&path)?;
+            let review = review_master_port(&snapshot, &profile)?;
+            Ok(Output {
+                text: review.text(),
+                port_configuration: review.port_configuration_text(),
+                comparison_sources: None,
+            })
+        });
     }
 
     pub(super) fn device_profile_panel(&mut self, ui: &mut Ui) {

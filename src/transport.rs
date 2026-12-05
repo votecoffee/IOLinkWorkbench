@@ -13,7 +13,8 @@ mod simulator;
 
 pub use ifm::inspection::{
     MasterDiagnostics, MasterIdentity, MasterInspection, MasterInspectionComparison,
-    MasterInspectionSnapshot, PortConfiguration, PortInspection, UnavailablePoint, inspect_master,
+    MasterInspectionSnapshot, MasterPortReview, PortConfiguration, PortInspection,
+    UnavailablePoint, inspect_master, review_master_port,
 };
 pub use ifm::write;
 pub use ports::{

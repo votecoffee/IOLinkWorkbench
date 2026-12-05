@@ -7,8 +7,10 @@ use serde_json::Value;
 use std::{fmt::Write as _, time::Instant};
 
 mod comparison;
+mod port_review;
 mod snapshot;
 pub use comparison::MasterInspectionComparison;
+pub use port_review::{MasterPortReview, review_master_port};
 pub use snapshot::MasterInspectionSnapshot;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -322,28 +324,7 @@ impl MasterInspection {
         }
         let mut text = String::new();
         for port in &self.ports {
-            let settings = &port.configuration;
-            let cycle = match (settings.preset_cycle_automatic, settings.preset_cycle_us) {
-                (Some(true), _) => "automatic".into(),
-                (_, Some(us)) => format!("{us} µs"),
-                _ => settings
-                    .preset_cycle_raw
-                    .as_ref()
-                    .map_or_else(|| "unavailable".into(), |raw| format!("raw {raw}")),
-            };
-            let _ = writeln!(
-                text,
-                "Port {} · Cycle preset {cycle} · Validation / Data Storage (raw) {}\nConfigured Vendor ID {} · Configured Device ID {}",
-                port.port,
-                available(&settings.validation_mode_raw),
-                optional_value(settings.validation_vendor_id),
-                optional_value(settings.validation_device_id)
-            );
-            for point in &settings.unavailable {
-                if let Some(code) = point.service_code.filter(|code| *code != 200) {
-                    let _ = writeln!(text, "{} · IoT Core {code}", point.path);
-                }
-            }
+            port.append_configuration(&mut text);
             text.push('\n');
         }
         text.truncate(text.trim_end().len());
@@ -428,5 +409,32 @@ impl MasterInspection {
             }
         }
         text
+    }
+}
+
+impl PortInspection {
+    fn append_configuration(&self, text: &mut String) {
+        let settings = &self.configuration;
+        let cycle = match (settings.preset_cycle_automatic, settings.preset_cycle_us) {
+            (Some(true), _) => "automatic".into(),
+            (_, Some(us)) => format!("{us} µs"),
+            _ => settings
+                .preset_cycle_raw
+                .as_ref()
+                .map_or_else(|| "unavailable".into(), |raw| format!("raw {raw}")),
+        };
+        let _ = writeln!(
+            text,
+            "Port {} · Cycle preset {cycle} · Validation / Data Storage (raw) {}\nConfigured Vendor ID {} · Configured Device ID {}",
+            self.port,
+            available(&settings.validation_mode_raw),
+            optional_value(settings.validation_vendor_id),
+            optional_value(settings.validation_device_id)
+        );
+        for point in &settings.unavailable {
+            if let Some(code) = point.service_code.filter(|code| *code != 200) {
+                let _ = writeln!(text, "{} · IoT Core {code}", point.path);
+            }
+        }
     }
 }

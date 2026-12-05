@@ -1582,6 +1582,10 @@ def verify_master_inspection(cli, output):
                         {"path": f"{prefix}/validation_deviceid", "service_code": 503},
                     ],
                 }
+                selected = tomllib.loads(run(cli, "review-master-port", snapshot, route))
+                assert selected["port"] == length and selected["recorded_port"] == report["ports"][-1]
+                assert selected["snapshot"] == review and "port_issue" not in selected
+                assert len(server.requests) == before + 2
                 assert route.read_bytes() == pinned
 
             before = len(server.requests)
@@ -1653,10 +1657,83 @@ def verify_master_inspection(cli, output):
 
             before = len(server.requests)
             verify_master_comparison(cli, output, snapshot)
+            verify_master_port_review(cli, route, snapshot, output / "fail_ports.json", output / "port-check")
             assert len(server.requests) == before
         finally:
             server.shutdown()
             worker.join()
+
+
+def verify_master_port_review(cli, profile, snapshot, partial, output):
+    output.mkdir()
+    original = snapshot.read_bytes()
+    saved_profile = profile.read_bytes()
+    evidence = json.loads(original)
+    port = evidence["inspection"]["ports"][-1]
+
+    def check(snapshot_path, candidate, code=0):
+        report = tomllib.loads(run(cli, "review-master-port", snapshot_path, candidate, expected=code))
+        return report, {check["field"]: check for check in report["checks"]}
+
+    normalized = output / "normalized.toml"
+    pinned = output / "pinned.toml"
+    run(cli, "set-connection", profile, normalized, "--endpoint", evidence["endpoint"] + "/")
+    run(cli, "set-identity", normalized, pinned, "--vendor-id", 65535, "--device-id", 1,
+        "--serial", "SYNTHETIC")
+    report, checks = check(snapshot, pinned)
+    assert report["recorded_port"]["configuration"]["validation_vendor_id"] == 310
+    assert checks["Connected Vendor ID"]["outcome"] == checks["Device serial"]["outcome"] == "match"
+
+    for name, value, field in [
+        ("--firmware", "3.1.99", "Firmware"),
+        ("--endpoint", "http://127.0.0.1:1", "Endpoint"),
+        ("--gateway", "ifm-al1352", "Gateway"),
+    ]:
+        candidate = output / f"{field.lower()}-conflict.toml"
+        run(cli, "set-connection", pinned, candidate, name, value)
+        report, checks = check(snapshot, candidate, 1)
+        assert checks[field]["outcome"] == "conflict"
+        if field in ("Endpoint", "Gateway"):
+            assert "recorded_port" not in report and "port_issue" in report
+        else:
+            assert report["recorded_port"]["port"] == port["port"]
+
+    blank = output / "unfinished.toml"
+    run(cli, "set-connection", pinned, blank, "--endpoint", "")
+    report, checks = check(snapshot, blank, 1)
+    assert checks["Endpoint"]["outcome"] == "unavailable" and "recorded_port" not in report
+    disabled = output / "disabled.toml"
+    run(cli, "set-connection", pinned, disabled, "--port", 2)
+    report, checks = check(snapshot, disabled, 1)
+    assert report["recorded_port"]["mode"] == "Disabled"
+    assert checks["Port mode"]["outcome"] == "conflict"
+    assert checks["Connected Device ID"]["outcome"] == "unavailable"
+
+    numeric = output / "numeric-mode.json"
+    port["mode"] = "0x03"
+    numeric.write_text(json.dumps(evidence), encoding="utf-8")
+    _, checks = check(numeric, pinned, 1)
+    assert checks["Port mode"]["recorded"] == "0x03" and checks["Port mode"]["outcome"] == "conflict"
+    mode = output / "confirmed-mode.toml"
+    run(cli, "set-connection", pinned, mode, "--expected-mode", 3)
+    _, checks = check(numeric, mode)
+    assert checks["Port mode"]["outcome"] == "match"
+    zero_ids = output / "zero-identity.json"
+    port["identity"].update(vendor_id=0, device_id=0)
+    zero_ids.write_text(json.dumps(evidence), encoding="utf-8")
+    report, checks = check(zero_ids, mode, 1)
+    assert report["recorded_port"]["identity"]["device_id"] == 0
+    assert checks["Connected Vendor ID"]["outcome"] == checks["Connected Device ID"]["outcome"] == "unavailable"
+
+    wrong_device = output / "wrong-device.toml"
+    run(cli, "set-identity", pinned, wrong_device, "--device-id", 9, "--product-id", "unavailable")
+    _, checks = check(snapshot, wrong_device, 1)
+    assert checks["Connected Device ID"]["outcome"] == "conflict"
+    assert checks["Product ID"]["outcome"] == "unavailable"
+    report, _ = check(partial, pinned, 1)
+    assert "port_issue" in report and "recorded_port" not in report and report["snapshot"]["inspection"]["error"]
+    assert snapshot.read_bytes() == original and profile.read_bytes() == saved_profile
+    print("PASS: saved master port profile review with recorded evidence")
 
 
 def verify_master_comparison(cli, output, source):

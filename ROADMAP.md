@@ -2,6 +2,8 @@
 
 ## Windows preview
 
+- Check a profile’s selected port against a saved ifm master inspection. Review route, firmware, mode, connected identity, and the recorded port settings offline.
+
 - Replay a saved Detailed Device Status reply under a revised IODD profile. Compare event interpretations by slot, retain both decodes, and check revised identity pins against the recorded reads.
 
 - Inspect one saved CSV row by sample index after verifying the capture. Preserve recorded quality and offer a revised mapping preview on the same bytes.
