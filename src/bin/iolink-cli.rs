@@ -424,7 +424,12 @@ enum Command {
         snapshot: Option<PathBuf>,
     },
     /// Review a saved raw ISDU reply or error offline.
-    ReviewIsdu { snapshot: PathBuf },
+    ReviewIsdu {
+        snapshot: PathBuf,
+        /// Decode the same saved reply with a different profile while retaining the original review.
+        #[arg(long)]
+        profile: Option<PathBuf>,
+    },
     /// Capture explicitly profiled ports of the same master concurrently, up to its port limit.
     CapturePorts {
         output: PathBuf,
@@ -1503,8 +1508,18 @@ fn main() -> Result<()> {
             };
             print!("{}", toml::to_string_pretty(&reply)?);
         }
-        Command::ReviewIsdu { snapshot } => {
+        Command::ReviewIsdu { snapshot, profile } => {
             let snapshot = diagnostics::RawIsduSnapshot::load(&snapshot)?;
+            if let Some(profile) = profile {
+                let profile = Profile::load(&profile)?;
+                let preview = snapshot.review_with_profile(&profile)?;
+                print!("{}", toml::to_string_pretty(&preview)?);
+                ensure!(
+                    preview.ok(),
+                    "the saved reply or selected profile needs review; see the retained results above"
+                );
+                return Ok(());
+            }
             let review = snapshot.review()?;
             print!("{}", toml::to_string_pretty(&review)?);
             ensure!(

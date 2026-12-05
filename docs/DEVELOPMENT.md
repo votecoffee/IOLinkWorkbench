@@ -94,6 +94,8 @@ Diagnostic comparison tests verify pending-event counts for moved and repeated q
 
 Raw ISDU snapshots reuse the recorded-read validation and preserve the selected subindex. Headless checks cover optional catalog decoding, empty replies, query errors after connection, refused connections, corrupt snapshots, destination collisions, and continued cyclic polling during a held raw snapshot read.
 
+The raw snapshot profile preview passes the checked reply bytes to the existing catalog interpreter. Regression checks reopen uncatalogued replies with a later profile, including whole records, subindexes, identity conflicts and partial pins, absent declarations, malformed bytes, and failed reads. It retains the original context and uses no gateway requests.
+
 The saved master port check shares the live ifm mode matcher. Headless tests reuse all four model inventories, cover normalized origins, route and pin conflicts, numeric mode, missing or zero device IDs, and partial inspections, and verify that review leaves files and request counts intact.
 
 The revised diagnostic profile preview uses the same verified snapshot and its checked 37:0 bytes. Headless checks cover catalog edits, repeated event codes, master/port qualifiers, identity conflicts, malformed bytes, partial reads, and source preservation. The offscreen GUI check covers the changed-slot summary and revised interpretation disclosure.

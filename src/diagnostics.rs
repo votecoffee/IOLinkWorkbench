@@ -75,7 +75,7 @@ pub use profile_characteristic::{
     ProfileCharacteristic, ProfileCharacteristicStatus, ProfileIdComparison,
     decode_profile_characteristic,
 };
-pub use raw_isdu::{RawIsduReview, RawIsduSnapshot};
+pub use raw_isdu::{RawIsduProfileReview, RawIsduReview, RawIsduSnapshot};
 pub use snapshot::{Review, SavedRead, Snapshot, read_snapshot};
 pub use snapshot_profile::{DiagnosticProfileComparison, compare_diagnostics_profile};
 

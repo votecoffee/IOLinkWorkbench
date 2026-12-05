@@ -141,6 +141,7 @@ pub(super) enum Query {
     },
     Raw(u16, u8),
     SavedRawIsdu(PathBuf),
+    ReviewRawIsduProfile(PathBuf, PathBuf),
     ProductId(String),
     Events,
     LayoutCondition(layout_condition::Plan),
@@ -173,7 +174,7 @@ impl Query {
         match self {
             Self::Named { .. } => Kind::Named,
             Self::Raw(..) => Kind::Raw,
-            Self::SavedRawIsdu(_) => Kind::SavedRawIsdu,
+            Self::SavedRawIsdu(_) | Self::ReviewRawIsduProfile(..) => Kind::SavedRawIsdu,
             Self::ProductId(_) => Kind::ProductId,
             Self::Events => Kind::Events,
             Self::LayoutCondition(_) => Kind::LayoutCondition,
@@ -211,6 +212,13 @@ impl Query {
             } => format!("{id} · index {index}:{subindex}"),
             Self::Raw(index, subindex) => format!("Raw ISDU · index {index}:{subindex}"),
             Self::SavedRawIsdu(path) => format!("Saved raw ISDU · {}", path.display()),
+            Self::ReviewRawIsduProfile(snapshot, profile) => {
+                format!(
+                    "Saved raw ISDU · {} · Decode with {}",
+                    snapshot.display(),
+                    profile.display()
+                )
+            }
             Self::ProductId(expected) => {
                 format!("Product ID check · index 19:0 · expected {expected}")
             }
@@ -412,6 +420,7 @@ pub(super) struct Reads {
     master_compare_path: String,
     pub(super) raw_isdu_save: String,
     raw_isdu_open: String,
+    raw_isdu_profile: String,
 }
 
 impl Reads {
@@ -505,20 +514,54 @@ impl App {
                         "Raw ISDU snapshot JSON path",
                     );
                 });
-                let path = self.acyclic.raw_isdu_open.trim();
-                if ui
-                    .add_enabled(
-                        available && !path.is_empty(),
-                        egui::Button::new("Open raw ISDU snapshot"),
-                    )
-                    .clicked()
-                {
-                    let path = PathBuf::from(path);
-                    self.start_acyclic(Query::SavedRawIsdu(path.clone()), move || {
-                        let snapshot = diagnostics::RawIsduSnapshot::load(&path)?;
-                        Ok(snapshot.review()?.text())
+                ui.horizontal_wrapped(|ui| {
+                    let ready = available && !self.acyclic.raw_isdu_open.trim().is_empty();
+                    if ui
+                        .add_enabled(ready, egui::Button::new("Open raw ISDU snapshot"))
+                        .clicked()
+                    {
+                        let path = PathBuf::from(self.acyclic.raw_isdu_open.trim());
+                        self.start_acyclic(Query::SavedRawIsdu(path.clone()), move || {
+                            let snapshot = diagnostics::RawIsduSnapshot::load(&path)?;
+                            Ok(snapshot.review()?.text())
+                        });
+                    }
+                    ui.add_enabled_ui(ready, |ui| {
+                        ui.menu_button("Decode with another profile", |ui| {
+                            ui.add(
+                                egui::TextEdit::singleline(&mut self.acyclic.raw_isdu_profile)
+                                    .hint_text("Profile TOML path")
+                                    .desired_width(310.0),
+                            );
+                            let candidate = self.acyclic.raw_isdu_profile.trim();
+                            if ui
+                                .add_enabled(
+                                    !candidate.is_empty(),
+                                    egui::Button::new("Preview saved bytes"),
+                                )
+                                .clicked()
+                            {
+                                let snapshot = PathBuf::from(self.acyclic.raw_isdu_open.trim());
+                                let profile = PathBuf::from(candidate);
+                                self.start_acyclic_output(
+                                    Query::ReviewRawIsduProfile(snapshot.clone(), profile.clone()),
+                                    move || {
+                                        let snapshot =
+                                            diagnostics::RawIsduSnapshot::load(&snapshot)?;
+                                        let profile = Profile::load(&profile)?;
+                                        let preview = snapshot.review_with_profile(&profile)?;
+                                        Ok(Output {
+                                            text: preview.summary_text(),
+                                            port_configuration: None,
+                                            comparison_sources: Some(preview.source_texts()),
+                                        })
+                                    },
+                                );
+                                ui.close_menu();
+                            }
+                        });
                     });
-                }
+                });
                 self.acyclic_result(ui, Kind::SavedRawIsdu);
             });
     }
@@ -1560,6 +1603,9 @@ impl App {
                             ),
                             Query::CompareProcessReadbackProfile(..) => {
                                 ("Snapshot mapping details", "Revised mapping details")
+                            }
+                            Query::ReviewRawIsduProfile(..) => {
+                                ("Recorded ISDU read", "Decoded value details")
                             }
                             Query::CompareAccessLocks(..) => {
                                 ("Left access locks snapshot", "Right access locks snapshot")

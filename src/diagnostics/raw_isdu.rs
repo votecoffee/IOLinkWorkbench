@@ -37,6 +37,17 @@ pub struct RawIsduReview<'a> {
     interpretation: Option<RecordedInterpretation<'a>>,
 }
 
+#[derive(Serialize)]
+pub struct RawIsduProfileReview<'a> {
+    original: RawIsduReview<'a>,
+    decode_profile: &'a str,
+    decode_iodd_source: Option<&'a str>,
+    decode_iodd_stamp: Option<&'a crate::iodd::stamp::Report>,
+    decoded_identity_check: Option<String>,
+    identity_conflict: bool,
+    interpretation: Option<RecordedInterpretation<'a>>,
+}
+
 impl RawIsduSnapshot {
     /// Attempt one read and publish its reply or error to a new file.
     pub fn read_and_save(profile: &Profile, index: u16, subindex: u8, path: &Path) -> Result<Self> {
@@ -76,25 +87,113 @@ impl RawIsduSnapshot {
 
     pub fn review(&self) -> Result<RawIsduReview<'_>> {
         let bytes = self.checked_payload()?;
-        let interpretation = bytes
-            .as_deref()
-            .filter(|_| self.profile.iodd.is_some())
-            .map(|bytes| {
-                RecordedInterpretation::decode(
-                    &self.profile,
-                    self.read.index,
-                    self.read.subindex,
-                    bytes,
-                )
-            });
-        Ok(RawIsduReview {
+        Ok(self.review_payload(bytes.as_deref()))
+    }
+
+    pub fn review_with_profile<'a>(
+        &'a self,
+        profile: &'a Profile,
+    ) -> Result<RawIsduProfileReview<'a>> {
+        profile.validate()?;
+        let bytes = self.checked_payload()?;
+        let original = self.review_payload(bytes.as_deref());
+        let pin_check = self
+            .read
+            .observation
+            .as_ref()
+            .map(|observation| profile.expected_identity.verify(&observation.identity));
+        let identity_conflict = pin_check.as_ref().is_some_and(Result::is_err);
+        let decoded_identity_check = pin_check.map(|check| match check {
+            Ok(detail) => detail.to_owned(),
+            Err(error) => error.to_string(),
+        });
+        let interpretation = bytes.as_deref().map(|bytes| {
+            RecordedInterpretation::decode(profile, self.read.index, self.read.subindex, bytes)
+        });
+        Ok(RawIsduProfileReview {
+            original,
+            decode_profile: &profile.name,
+            decode_iodd_source: profile.iodd.as_ref().map(|iodd| iodd.source.as_str()),
+            decode_iodd_stamp: profile
+                .iodd
+                .as_ref()
+                .and_then(|iodd| iodd.stamp_validation.as_ref()),
+            decoded_identity_check,
+            identity_conflict,
+            interpretation,
+        })
+    }
+
+    fn review_payload(&self, bytes: Option<&[u8]>) -> RawIsduReview<'_> {
+        let interpretation = bytes.filter(|_| self.profile.iodd.is_some()).map(|bytes| {
+            RecordedInterpretation::decode(
+                &self.profile,
+                self.read.index,
+                self.read.subindex,
+                bytes,
+            )
+        });
+        RawIsduReview {
             workbench_version: &self.workbench_version,
             decoder_version: env!("CARGO_PKG_VERSION"),
             profile_name: &self.profile.name,
             read: &self.read,
-            utf8: bytes.and_then(|bytes| String::from_utf8(bytes).ok()),
+            utf8: bytes
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .map(str::to_owned),
             interpretation,
-        })
+        }
+    }
+}
+
+impl RawIsduProfileReview<'_> {
+    pub fn ok(&self) -> bool {
+        !self.identity_conflict
+            && self
+                .interpretation
+                .as_ref()
+                .is_some_and(RecordedInterpretation::ok)
+    }
+
+    pub fn summary_text(&self) -> String {
+        let read = self.original.read;
+        let mut text = format!(
+            "Saved ISDU · {}:{} · host {}\nDecode with {}",
+            read.index, read.subindex, read.host_read_utc, self.decode_profile
+        );
+        if let Some(source) = self.decode_iodd_source {
+            let _ = write!(text, "\nSelected IODD · {source}");
+        }
+        if let Some(stamp) = self.decode_iodd_stamp {
+            let _ = write!(text, "\n{}", stamp.summary());
+        }
+        let _ = write!(
+            text,
+            "\nSelected profile identity · {}",
+            self.decoded_identity_check
+                .as_deref()
+                .unwrap_or("saved observation unavailable")
+        );
+        if let Some(interpretation) = &self.interpretation {
+            interpretation.write_summary(&mut text, "Interpretation");
+        } else {
+            text.push_str("\nRecorded reply unavailable");
+        }
+        text
+    }
+
+    pub fn source_texts(&self) -> [String; 2] {
+        let details = self.interpretation.as_ref().map_or_else(
+            || "Recorded reply unavailable".into(),
+            |interpretation| {
+                if let Some(decoded) = &interpretation.decoded {
+                    decoded.text()
+                } else {
+                    interpretation.resolution_error.clone().unwrap_or_default()
+                }
+            },
+        );
+        [self.original.text(), details]
     }
 }
 

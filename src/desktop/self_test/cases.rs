@@ -258,6 +258,7 @@ pub(super) fn render(
                 "offline-descriptor-plan",
                 "offline-snapshot",
                 "offline-raw-isdu-snapshot",
+                "offline-raw-isdu-profile",
                 "offline-events",
                 "offline-error-count",
                 "offline-master-snapshot",
@@ -722,6 +723,21 @@ pub(super) fn render(
                         app.workspace.offline = OfflinePage::Events;
                         app.offline_diagnostics.stage_error_type_fixture();
                     }
+                    "offline-raw-isdu-profile" => {
+                        app.tab = Tab::Offline;
+                        app.workspace.offline = OfflinePage::Snapshot;
+                        app.acyclic.store_result(
+                            Query::ReviewRawIsduProfile(".local/synthetic-raw-isdu.json".into(), ".local/decoded-profile.toml".into()),
+                            Ok(Output {
+                                text: "Decode with Synthetic bench\nSelected profile identity · matched all configured identity fields".into(),
+                                port_configuration: None,
+                                comparison_sources: Some([
+                                    "Saved ISDU reply · 66:1 · raw FFEC".into(),
+                                    "Synthetic decoded value · -20".into(),
+                                ]),
+                            }),
+                        );
+                    }
                     "offline-master-snapshot" => {
                         app.tab = Tab::Offline;
                         app.workspace.offline = OfflinePage::DiagnosticSnapshots;
@@ -991,6 +1007,7 @@ pub(super) fn render(
                 "offline-raw-isdu-snapshot" => {
                     Some("Saved ISDU reply · 66:1 · Synthetic bench\nRaw reply · FFEC")
                 }
+                "offline-raw-isdu-profile" => Some("Decoded value details"),
                 "offline-master-comparison" => Some("Right recorded master supply"),
                 "offline-master-port-check" => Some(
                     "Recorded port check · Synthetic bench · port 8\nConnected Vendor ID · Match · expected 65535 · recorded 65535",
@@ -1759,7 +1776,7 @@ mod tests {
     #[test]
     fn all_built_in_views_render_without_input_or_profile_changes() -> Result<()> {
         let cases = render(&Context::default(), |_, _, _| Ok(()))?;
-        assert_eq!(cases.len(), 144);
+        assert_eq!(cases.len(), 145);
         assert!(
             cases
                 .iter()

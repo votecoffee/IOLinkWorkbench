@@ -347,6 +347,18 @@ Each file records one read attempt, including exact bytes or the read error, hos
 
 Review uses the snapshot alone. Raw ISDU snapshots use UTF-8 JSON format 1 and require Workbench 0.139.0 or later. The raw command without **--snapshot** still prints hex and optional UTF-8. The snapshot workflow rejects an existing destination before connecting and publishes a new file without overwriting other data. Open these files with `review-isdu`.
 
+### Decode a saved reply with another profile
+
+In **Offline → Parameter snapshot → Raw ISDU snapshot**, select the saved JSON, open **Decode with another profile**, and enter the TOML profile containing the IODD. Select **Preview saved bytes**.
+
+```powershell
+.\iolink-cli.exe review-isdu .\.local\isdu-66-1.json --profile revised.toml
+```
+
+The selected profile resolves the recorded index and subindex. Expand **Recorded ISDU read** for the original bytes, timing, connection details and any original interpretation. **Decoded value details** shows the selected profile's values and decode warnings, including record or array members. The preview uses the two saved files and preserves them.
+
+The report checks the selected profile's identity pins against the recorded observation. A conflict returns exit 1 with any decoded values still available. Missing identity evidence is shown as partial or unavailable. A missing reply, absent declaration, or decode error also returns exit 1 with the available saved evidence. Without **--profile**, the CLI uses the snapshot's embedded context as usual.
+
 ### Compare saved parameter catalogs
 
 Open **Offline → Parameter bytes → Compare saved parameter catalogs** and select two saved TOML profiles. The report pairs declarations by ISDU index and record members by subindex. It shows added and removed entries, changed properties such as access and defaults, and exact definitions for the affected addresses. Array length and access changes appear at the parent index. Changes to the shared element definition appear once for the array.

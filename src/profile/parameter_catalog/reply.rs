@@ -98,7 +98,7 @@ impl<'a> Side<'a> {
         }
     }
 
-    fn ok(&self) -> bool {
+    pub(crate) fn ok(&self) -> bool {
         self.decoded
             .as_ref()
             .is_some_and(|decoded| !decoded.needs_review())

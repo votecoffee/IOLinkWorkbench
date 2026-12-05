@@ -2167,6 +2167,69 @@ def verify_raw_isdu_snapshots(cli, profile, output, loopback=False):
     assert tomllib.loads(run(cli, "review-isdu", rejected, expected=1)) == failure
     assert Gateway.requests == before
     print("PASS: saved raw ISDU replies and failures")
+    verify_raw_isdu_profile(cli, path, profile, rejected, output / "decode-with-profile")
+
+
+def verify_raw_isdu_profile(cli, snapshot, profile, failure, output):
+    output.mkdir()
+    before = Gateway.requests
+    original = snapshot.read_bytes()
+    candidate = profile.read_bytes()
+    recorded = json.loads(original)
+    recorded["profile"]["iodd"] = None
+    uncatalogued = output / "before-iodd.json"
+    uncatalogued.write_text(json.dumps(recorded), encoding="utf-8")
+    retained = uncatalogued.read_bytes()
+
+    first = tomllib.loads(run(cli, "review-isdu", uncatalogued))
+    assert "interpretation" not in first and first["read"]["raw_hex"] == "FFEC"
+    preview = tomllib.loads(run(cli, "review-isdu", uncatalogued, "--profile", profile))
+    assert preview["original"] == first and not preview["identity_conflict"]
+    assert preview["interpretation"]["decoded"]["raw_value"] == "-20"
+    assert preview["interpretation"]["declaration"]["direct_subindex_access"]
+
+    wrong = output / "wrong-identity.toml"
+    run(cli, "set-identity", profile, wrong, "--device-id", 999)
+    conflict = tomllib.loads(run(cli, "review-isdu", uncatalogued, "--profile", wrong, expected=1))
+    assert conflict["identity_conflict"] and "identity mismatch" in conflict["decoded_identity_check"]
+    assert conflict["original"] == first and conflict["interpretation"] == preview["interpretation"]
+
+    partial_snapshot = output / "unavailable-serial.json"
+    observation = recorded["read"]["observation"]
+    partial_observation = {**observation, "identity": {**observation["identity"], "serial": None}}
+    partial_snapshot.write_text(json.dumps({**recorded, "read": {
+        **recorded["read"], "observation": partial_observation,
+    }}), encoding="utf-8")
+    serial_pin = output / "serial-pin.toml"
+    run(cli, "set-identity", profile, serial_pin, "--serial", "unavailable")
+    partial = tomllib.loads(run(cli, "review-isdu", partial_snapshot, "--profile", serial_pin))
+    assert partial["decoded_identity_check"] == "partial identity match"
+    assert not partial["identity_conflict"] and partial["interpretation"] == preview["interpretation"]
+
+    missing = tomllib.loads(run(cli, "review-isdu", uncatalogued, "--profile", ROOT / "samples/simulator.toml", expected=1))
+    assert missing["original"] == first and missing["interpretation"]["resolution_error"]
+    assert "decoded" not in missing["interpretation"]
+
+    record = output / "whole-record.json"
+    record.write_text(json.dumps({**recorded, "read": {
+        **recorded["read"], "subindex": 0, "raw_hex": "FFEC010A54455354",
+    }}), encoding="utf-8")
+    whole = tomllib.loads(run(cli, "review-isdu", record, "--profile", profile))
+    assert [field["subindex"] for field in whole["interpretation"]["decoded"]["record_items"]] == [1, 2, 3, 4]
+
+    malformed = output / "short-reply.json"
+    malformed.write_text(json.dumps({**recorded, "read": {
+        **recorded["read"], "raw_hex": "FF",
+    }}), encoding="utf-8")
+    short = tomllib.loads(run(cli, "review-isdu", malformed, "--profile", profile, expected=1))
+    assert short["original"]["read"]["raw_hex"] == "FF" and short["interpretation"]["decoded"]["decode_error"]
+
+    failed = tomllib.loads(run(cli, "review-isdu", failure, "--profile", profile, expected=1))
+    assert failed["original"]["read"]["read_error"]
+    assert "interpretation" not in failed and "decoded_identity_check" not in failed
+    assert Gateway.requests == before and snapshot.read_bytes() == original
+    assert uncatalogued.read_bytes() == retained and profile.read_bytes() == candidate
+    print("PASS: interpret saved raw ISDU with a later IODD profile")
 
 
 def verify_parameter_snapshots(cli, profile, output, loopback=False):
