@@ -1,6 +1,6 @@
-# Research checkpoint
+# Research and evidence index
 
-This is the compact index for the research behind Windows preview **0.45.0**, built from commit `36ae4fe0d7874f0f141215ce7b23e4a6c4e718c1`. Detailed commands and implementation contracts remain in the maintained guides. These conclusions describe saved research and verified software behavior; vendor documentation and interface/licensing conditions must be checked against the hardware eventually selected.
+The maintained guides record the current workflows and design decisions. Private receipts record verification for each release. Check vendor documentation and interface or licensing requirements once the bench hardware is selected.
 
 ## Decisions and remaining inputs
 
@@ -14,6 +14,7 @@ This is the compact index for the research behind Windows preview **0.45.0**, bu
 | Descriptions | IODD XML/ZIP selection, local standard/language/unit resources, CRC receipts and optional local XSD checks are supported. Full IODD Checker/profile-snippet conformance remains separate. | [Description workflows](OPERATIONS.md#descriptions-identity-and-manual-mapping), [roadmap](../ROADMAP.md#follow-on-work) |
 | Typed input | IODD/manual mappings retain bit layout, signedness, byte order, scaling and units. Unknown or unsupported interpretation stays visible for review. | [README](../README.md), [live view](LIVE_VIEW.md) |
 | Logging and review | Equal new source updates, on-change selection, host-poll uncertainty, rotations, drain/flush and saved consistency checks have distinct meanings. | [Capture review](CAPTURE_REVIEW.md), [CLI lifecycle](CLI_LIFECYCLE.md), [GUI lifecycle](GUI_LIFECYCLE.md) |
+| Acyclic evidence | Saved raw ISDU replies retain the original query and any read failure. Offline review can use a later IODD, compare two catalogs on the same bytes, or compare two replies at the same address. | [Raw ISDU workflows](OPERATIONS.md#save-a-raw-isdu-reply) |
 | Integration | CLI/files, opt-in loopback HTTP, latest-state MQTT and Windows shared memory are implemented. C FFI and production MQTT TLS/authentication remain follow-on work. | [Interfaces](INTERFACES.md) |
 | Licensing | Project source is MIT and portable builds contain dependency notices. No proprietary SDK license or selected hardware/API entitlement is inferred. | [License](../LICENSE), [bench preparation](OPERATIONS.md#prepare-the-first-physical-bench) |
 
@@ -28,10 +29,8 @@ Original vendor/standard files remain private and outside Git. The cleanup ledge
 
 ## Evidence and recovery
 
-The v0.45.0 checkpoint passed **303 Rust tests**, headless simulator/loopback regression, 30 native offscreen GUI views and extracted-package/previous-reader checks. The private release receipt separates those results from physical operation. Visible interaction, native window-manager/DPI acceptance, selected-device identity/scaling and physical 1 ms/sustainable-rate qualification remain pending.
+- Release receipts live in `.local/release-receipts/`. Use each receipt to locate and verify its portable ZIP and to distinguish simulator, loopback and offscreen GUI checks from physical operation. Visible GUI interaction and physical timing qualification remain pending.
+- The November 14 checkpoint records v0.44.0 and v0.45.0. Its historical evidence and hash index are in `.local/cleanup/2026-11-14/`. The legacy capture remains at `.local/compatibility/0.17-normal/`.
+- The December 9 scratch recovery is indexed in `.local/scratch-recovery/2026-12-09/README.md`. Its manifest maps historical paths to archive members or verified durable copies. Older GUI receipt paths were relocated to the release receipt directory.
 
-The 2026-11-14 cleanup retains the v0.45.0 and v0.44.0 portable distributions, their current evidence and receipts, and a directly usable legacy capture at `.local/compatibility/0.17-normal/`. Older captures, profiles, snapshots, research notes, audits and one-off scripts are compressed without byte conversion in `.local/cleanup/2026-11-14/historical-evidence.zip`. Its `plan.json` records archive-member paths and hashes, retained inputs, removed duplicate distributions and original build provenance.
-
-To recover an older input, locate its original path in `historical_files`, then extract that record's exact `member` to a new private destination and verify `sha256`. The archive uses `repo-local/` and `workspace-work/` prefixes. Old distribution bytes deliberately pruned as rebuildable copies have provenance/hash records instead of archive members. Historical scripts may contain old absolute paths; use maintained `tools/verify_*.py` commands with explicit fixtures for new verification.
-
-Do not recreate full research dumps or a copied private release script for every increment. Update the maintained contract that changed, retain a compact receipt and representative fixtures, and archive historical material after verification. See the [artifact retention policy](DEVELOPMENT.md#artifact-retention-and-cleanup).
+Restore only the needed files to a private destination and check their SHA-256 against the applicable manifest. Run the maintained `tools/verify_*.py` commands against explicit fixture paths. Keep compact receipts and representative fixtures under the [artifact retention policy](DEVELOPMENT.md#artifact-retention-and-cleanup).
