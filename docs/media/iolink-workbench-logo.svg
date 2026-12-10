@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">IO-Link Workbench</title>
+  <rect x="4" y="4" width="120" height="120" rx="29" fill="#141e29" stroke="#355265" stroke-width="4"/>
+  <path d="M25 64h20l11-22 17 44 11-22h19" fill="none" stroke="#6fdbca" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="25" cy="64" r="7" fill="#6fdbca"/>
+  <circle cx="103" cy="64" r="7" fill="#6fdbca"/>
+</svg>

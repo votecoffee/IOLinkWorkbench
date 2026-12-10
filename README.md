@@ -1,6 +1,8 @@
-# IOLinkWorkbench
+# <img src="docs/media/iolink-workbench-logo.svg" width="42" alt=""> IO-Link Workbench
 
 Read and log IO-Link devices from a portable Windows x64 desktop application or headless CLI. The application opens offline with a synthetic sensor. Hardware reads target the ifm AL1350, AL1351, AL1352 and AL1353 IoT Core HTTP(S) snapshot API.
+
+**[Download for Windows x64](https://github.com/votecoffee/IOLinkWorkbench/releases/latest)**
 
 The GUI and CLI also support checked current-value reads and explicitly confirmed AL1350 writes. [Reviewed write operations](docs/WRITES.md)
 
@@ -17,7 +19,9 @@ The GUI and CLI also support checked current-value reads and explicitly confirme
 
 ## Install
 
-Extract the Windows x64 ZIP into a writable folder. Open **iolink-workbench.exe** for the desktop app or run **iolink-cli.exe** in PowerShell. The package uses the static MSVC C runtime and Windows system libraries. The GUI uses the machine's OpenGL graphics driver. The preview targets Windows 10/11 x64.
+Get the [Windows x64 release](https://github.com/votecoffee/IOLinkWorkbench/releases/latest). Download and open the standalone desktop EXE, or extract the portable ZIP to a writable folder for the CLI, sample profiles and dependency notices. In the ZIP, open **iolink-workbench.exe** or run **iolink-cli.exe** in PowerShell. The release includes SHA-256 checksums for both downloads.
+
+The package uses the static MSVC C runtime and Windows system libraries. The GUI uses the machine's OpenGL graphics driver. The preview targets Windows 10/11 x64.
 
 Optional XSD validation uses the installed Windows PowerShell and .NET Framework **System.Xml** validator. The application locates Windows PowerShell in the Windows system directory. If that component is unavailable or blocked by local policy, an import that requests XSD validation fails with an error. The validator runs without a visible window or user profiles and has a 20-second limit. Logging and decoding run in Rust.
 
