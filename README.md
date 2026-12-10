@@ -4,11 +4,14 @@ Read and log IO-Link devices from a portable Windows x64 desktop application or 
 
 **[Download for Windows x64](https://github.com/votecoffee/IOLinkWorkbench/releases/latest)**
 
+![IO-Link Workbench displaying raw bytes and decoded values from a live simulator recording](docs/media/workbench-screenshot.png)
+
 The GUI and CLI also support checked current-value reads and explicitly confirmed AL1350 writes. [Reviewed write operations](docs/WRITES.md)
 
 ## Table of Contents
 
 - [Install](#install)
+- [Pipeline demo](#pipeline-demo)
 - [Usage](#usage)
 - [GUI self-test](#gui-self-test)
 - [AL1350 bench setup](#al1350-bench-setup)
@@ -30,6 +33,12 @@ To build from source, install stable x64 MSVC Rust, the Visual Studio C++ Build 
 ~~~powershell
 cargo build --locked --release --target x86_64-pc-windows-msvc
 ~~~
+
+## Pipeline demo
+
+The built-in simulator feeds raw bytes and typed values to the Inputs tab while the logger writes CSV. The demo follows one recording through **Stop and flush** and **Verify latest recording**. The app screens were captured offscreen during the simulator run.
+
+![Animated demo showing simulator input, decoded values, CSV logging and offline capture verification](docs/media/simulator-pipeline.gif)
 
 ## Usage
 
